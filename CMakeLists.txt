@@ -213,7 +213,7 @@ if(HAVEN_ARCH_ARM64)
         target_compile_definitions(haven PRIVATE HAVEN_PART_A_VCPUS=${HAVEN_PART_A_VCPUS})
     endif()
     # Partition B's vCPUs (design B1 of 20261128-partition-b-vcpus), one per
-    # CPU from PART_B_CPU(0); the guest gets a status record and a stack each.
+    # CPU from PART_B_CPU; the guest gets a status record and a stack each.
     set(HAVEN_PART_B_VCPUS 1 CACHE STRING "vCPUs of partition B (1 to the platform's PART_B_MAX_VCPUS)")
     if(NOT HAVEN_PART_B_VCPUS STREQUAL "1")
         target_compile_definitions(haven PRIVATE HAVEN_PART_B_VCPUS=${HAVEN_PART_B_VCPUS})

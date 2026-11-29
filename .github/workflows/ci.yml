@@ -146,6 +146,14 @@ jobs:
         run: python3 scripts/qemu/partition-b-check.py build-psci-b2 cortex-a72 --b-vcpus 2
       - name: Partition B check, 2 vCPUs (max)
         run: python3 scripts/qemu/partition-b-check.py build-psci-b2 max --b-vcpus 2
+      # A with 3 vCPUs would share CPU 3 with B's vCPU 1: refused at
+      # compile time (row P4).
+      - name: Partition A 3 vCPUs with B 2 vCPUs is refused
+        run: |
+          cmake --preset arm64-qemu -B build-p4 -DHAVEN_BOOT_PROFILE=qemu-psci \
+            -DHAVEN_PART_A_DTB_IPA=0x50000000 -DHAVEN_PART_A_VCPUS=3 -DHAVEN_PART_B_VCPUS=2
+          if cmake --build build-p4 > build-p4.log 2>&1; then echo "built; expected a refusal"; exit 1; fi
+          grep "a CPU would run vCPUs of partitions A and B" build-p4.log
       # SOURCE_DATE_EPOCH is the HEAD commit time (cmake/reproducible.cmake):
       # a second build minutes later must give the same image.
       - name: Reproducibility (rebuild and compare haven.bin)

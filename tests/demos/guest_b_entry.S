@@ -48,12 +48,15 @@
 _guest_b_start:
         /* Set up EL1 stack: 4 KB per vCPU, below the top for vCPU 0.
          * HAVEN sets VMPIDR_EL2 to the vCPU index (Aff0); an index out of
-         * range falls back to 0. */
+         * range parks this vCPU rather than share vCPU 0's stack and
+         * record (its own record then stays empty and fails the check). */
         mrs     x9, mpidr_el1
         and     x9, x9, #0xff
         cmp     x9, #GUEST_B_VCPUS
-        csel    x9, x9, xzr, lo
-        adr     x0, _guest_b_stack_top
+        b.lo    2f
+1:      wfe
+        b       1b
+2:      adr     x0, _guest_b_stack_top
         sub     x0, x0, x9, lsl #12
         mov     sp, x0
 

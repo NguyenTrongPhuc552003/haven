@@ -350,7 +350,7 @@ static const struct hv_partition_mem part_b_mem_cfg = {
 #endif
 
 /* vCPUs of partition B (CMake HAVEN_PART_B_VCPUS, design B1 of
- * 20261128-partition-b-vcpus): HAVEN starts each at boot on PART_B_CPU(i);
+ * 20261128-partition-b-vcpus): HAVEN starts each at boot on PART_B_CPU_N(i);
  * they share B's memory and send no interrupts to each other. */
 #ifndef HAVEN_PART_B_VCPUS
 #define HAVEN_PART_B_VCPUS 1
@@ -361,11 +361,13 @@ static const struct hv_partition_mem part_b_mem_cfg = {
 #endif
 /* A CPU runs vCPUs of one partition only (A's first three are checked;
  * cix-p1's memory.h places B above all of A's). */
-#define PART_B_ON_A(j)                                                   \
-	(HAVEN_PART_B_VCPUS > (j) &&                                     \
-	 (PART_A_CPU(0U) == PART_B_CPU(j) ||                             \
-	  (HAVEN_PART_A_VCPUS > 1 && PART_A_CPU(1U) == PART_B_CPU(j)) || \
-	  (HAVEN_PART_A_VCPUS > 2 && PART_A_CPU(2U) == PART_B_CPU(j))))
+#define PART_B_ON_A(j)                                                     \
+	(HAVEN_PART_B_VCPUS > (j) &&                                       \
+	 (PART_A_CPU(0U) == PART_B_CPU_N(j) ||                             \
+	  (HAVEN_PART_A_VCPUS > 1 && PART_A_CPU(1U) == PART_B_CPU_N(j)) || \
+	  (HAVEN_PART_A_VCPUS > 2 && PART_A_CPU(2U) == PART_B_CPU_N(j))))
+_Static_assert(PART_B_MAX_VCPUS <= 2,
+	       "PART_B_ON_A is checked for B's first two vCPUs only");
 _Static_assert(!PART_B_ON_A(0U) && !PART_B_ON_A(1U),
 	       "a CPU would run vCPUs of partitions A and B");
 #endif
@@ -388,14 +390,15 @@ static const struct hv_irq_route part_a_irqs[] = {
 };
 
 #ifdef PART_B_SIZE /* the platform gives partition B memory and a CPU */
-#define PART_B_READY_US 100000U /* CPU 2 ready deadline after CPU_ON */
+#define PART_B_READY_US 100000U /* a B CPU's ready deadline after CPU_ON */
 #define PART_B_VTIMER_PPI 27U
 
+/* vCPU 0's timer PPI; vCPUs 1 to N-1 get the same PPI on their CPUs in
+ * partitions_launch (part_b_vtimer_assign). */
 static const struct hv_irq_route part_b_irqs[] = {
 	{.irq_id = PART_B_VTIMER_PPI,
 	 .owner_partition_id = PARTITION_B_ID,
-	 .target_cpu = PART_B_CPU(0U)},
-	/* vCPUs 1 to N-1: the same PPI on their CPUs (partitions_launch) */
+	 .target_cpu = PART_B_CPU},
 };
 #endif
 
@@ -403,7 +406,7 @@ static const struct hv_irq_route part_b_irqs[] = {
 static const struct hv_irq_route part_b_spi = {.irq_id = PART_B_SPI_INTID,
 					       .owner_partition_id =
 						       PARTITION_B_ID,
-					       .target_cpu = PART_B_CPU(0U)};
+					       .target_cpu = PART_B_CPU};
 #endif
 
 /* -----------------------------------------------------------------------
@@ -466,7 +469,7 @@ extern void secondary_entry(void);
 static int part_b_index(hv_u32 cpu)
 {
 	for (hv_u32 i = 0; i < HAVEN_PART_B_VCPUS; i++)
-		if (PART_B_CPU(i) == cpu)
+		if (PART_B_CPU_N(i) == cpu)
 			return (int)i;
 	return -1;
 }
@@ -485,10 +488,6 @@ partition_b_secondary_cpu_init(uint64_t cpu_id)
 	hv_arch_phys_irq_cpu_init();
 
 	hv_arch_stage2_enable(PARTITION_B_ID, PARTITION_B_ID);
-	/* The guest finds its vCPU index in MPIDR_EL1.Aff0 (bit 31 is RES1). */
-	const hv_u64 vmpidr = (index > 0 ? (hv_u64)(hv_u32)index : 0ULL) |
-			      0x80000000ULL;
-	__asm__ volatile("msr vmpidr_el2, %0" : : "r"(vmpidr));
 	hv_arch_set_cpu_partition(hv_arch_cpu_id(), PARTITION_B_ID);
 
 	/* FINDINGS B3: enter B only on the primary's go; a CPU that is not
@@ -499,6 +498,11 @@ partition_b_secondary_cpu_init(uint64_t cpu_id)
 		for (;;)
 			__asm__ volatile("wfe");
 	}
+
+	/* The guest finds its vCPU index in MPIDR_EL1.Aff0 (bit 31 is RES1);
+	 * index >= 0 here. */
+	const hv_u64 vmpidr = (hv_u64)(hv_u32)index | 0x80000000ULL;
+	__asm__ volatile("msr vmpidr_el2, %0" : : "r"(vmpidr));
 
 	/* Firmware's CPU_ON may have reset this CPU's redistributor after CPU 0
 	 * enabled B's PPIs on it (TF-A does; 20261122-firmware-redistributor).
@@ -840,17 +844,17 @@ static void part_a_vgic_setup(void)
  * hardware interaction.
  * ----------------------------------------------------------------------- */
 
-#if (defined(HAVEN_PART_A_DTB_IPA) && HAVEN_PART_A_VCPUS > 1) || \
-	(defined(PART_B_SIZE) && HAVEN_PART_B_VCPUS > 1)
-/* The EL1 virtual timer PPI of a vCPU after the first, on its CPU. */
-static void vtimer_assign(hv_u32 partition, hv_u32 cpu, const char *fail)
+#if defined(PART_B_SIZE) && HAVEN_PART_B_VCPUS > 1
+/* B's EL1 virtual timer PPI on the CPU of one of its vCPUs after the first. */
+static void part_b_vtimer_assign(hv_u32 cpu)
 {
-	const struct hv_irq_route vtimer = {.irq_id = 27U,
-					    .owner_partition_id = partition,
+	const struct hv_irq_route vtimer = {.irq_id = PART_B_VTIMER_PPI,
+					    .owner_partition_id =
+						    PARTITION_B_ID,
 					    .target_cpu = cpu};
 
 	if (hv_irq_assign(&vtimer) != HV_OK)
-		hv_panic(fail);
+		hv_panic("partition B IRQ assignment failed");
 }
 #endif
 
@@ -955,9 +959,15 @@ void partitions_launch(void)
 #if defined(HAVEN_PART_A_DTB_IPA) && HAVEN_PART_A_VCPUS > 1
 	/* vCPUs 1 to N-1: the virtual timer PPI on their CPUs, before the
 	 * GIC models are set up (they disable what the partition owns). */
-	for (i = 1U; i < HAVEN_PART_A_VCPUS; ++i)
-		vtimer_assign(PARTITION_A_ID, PART_A_CPU(i),
-			      "partition A IRQ assignment failed");
+	for (i = 1U; i < HAVEN_PART_A_VCPUS; ++i) {
+		const struct hv_irq_route vtimer = {
+			.irq_id = 27U,
+			.owner_partition_id = PARTITION_A_ID,
+			.target_cpu = PART_A_CPU(i)};
+
+		if (hv_irq_assign(&vtimer) != HV_OK)
+			hv_panic("partition A IRQ assignment failed");
+	}
 #endif
 	hv_printk("HAVEN: partition A IRQs assigned (SPI " HV_STR(
 		PART_A_UART_INTID) " -> CPU 0)\n");
@@ -974,8 +984,7 @@ void partitions_launch(void)
 	}
 #if HAVEN_PART_B_VCPUS > 1
 	for (i = 1U; i < HAVEN_PART_B_VCPUS; ++i)
-		vtimer_assign(PARTITION_B_ID, PART_B_CPU(i),
-			      "partition B IRQ assignment failed");
+		part_b_vtimer_assign(PART_B_CPU_N(i));
 #endif
 	hv_printk("HAVEN: partition B IRQs assigned (PPI 27 on CPU 2)\n");
 #ifdef PART_B_SPI_INTID
@@ -1017,7 +1026,7 @@ void partitions_launch(void)
 #ifdef PART_B_SIZE
 	/* Partition B's vCPUs, one CPU at a time (part_b_start_cpu). */
 	for (i = 0U; i < HAVEN_PART_B_VCPUS; ++i)
-		part_b_start_cpu(PART_B_CPU(i));
+		part_b_start_cpu(PART_B_CPU_N(i));
 #endif /* PART_B_SIZE */
 
 	hv_printk("HAVEN: ERET -> partition A entry IPA=0x%lx\n",

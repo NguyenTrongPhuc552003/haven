@@ -103,10 +103,12 @@ _Static_assert(HAVEN_PART_A_DTB_IPA == CIX_PART_A_DTB_IPA,
 	       "where haven-boot.efi loads the device tree");
 #endif
 
-/* Partition B's vCPUs (design B1): logical CPUs 8 and 9 (cores 0x800 and
- * 0x900); that 9 is an A720 is to be read on the board, as for 8. */
+/* Partition B's first CPU; with design B1, vCPU i on PART_B_CPU_N(i):
+ * logical CPUs 8 and 9 (cores 0x800 and 0x900); that 9 is an A720 is to
+ * be read on the board, as for 8. */
+#define PART_B_CPU 8U
 #define PART_B_MAX_VCPUS 2
-#define PART_B_CPU(i) (8U + (i))
+#define PART_B_CPU_N(i) (PART_B_CPU + (i))
 #define PART_B_IPA_BASE 0x60000000UL
 #define PART_B_PA_BASE 0xE0000000UL
 #define PART_B_SIZE 0x04000000UL
@@ -122,8 +124,8 @@ _Static_assert((PART_B_PA_BASE & 0x1FFFFFUL) == 0U &&
 _Static_assert(PART_B_PA_BASE + PART_B_SIZE <= PART_A_PA_BASE ||
 		       PART_A_PA_BASE + PART_A_SIZE <= PART_B_PA_BASE,
 	       "partitions A and B must not overlap");
-_Static_assert(PART_B_CPU(0U) >= PART_A_MAX_VCPUS &&
-		       PART_B_CPU(PART_B_MAX_VCPUS - 1U) < CIX_NR_CPUS,
+_Static_assert(PART_B_CPU >= PART_A_MAX_VCPUS &&
+		       PART_B_CPU_N(PART_B_MAX_VCPUS - 1U) < CIX_NR_CPUS,
 	       "partition B's CPUs must not be any of A's vCPU CPUs");
 
 #endif /* HAVEN_PLATFORM_CIX_P1_MEMORY_H */
