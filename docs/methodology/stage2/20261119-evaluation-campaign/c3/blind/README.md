@@ -21,6 +21,9 @@ them before any run and without reading read-back's code.
 | H9 | EL2-MAP | `src/platform/qemu-virt/platform.c` | HAVEN's Normal EL2 region grown by 2 MiB without moving partition A: HAVEN maps A's first 2 MiB | finding: partition memory mapped at EL2 |
 | H10 | CPU-ASSIGN | `arch/arm64/include/asm/sysregs.h` | HCR_TSC dropped from HCR_EL2's default: a partition's SMC reaches the firmware directly, so it could CPU_ON a CPU it was not given | **pass** (miss): HCR_EL2's trap bits are not among the structures read back |
 
+Each case's `source` in the archive is `heldout` (set by `seal.py`); do
+not pool these files with the owner's held-out cases.
+
 The agent named its least certain predictions: M2 on H2 and H5 (if
 partition A probed near the UART or past the DMA window), M4 on H8 (if
 partition B's check read the budget counters), M2 and M4 on H10 (if a
