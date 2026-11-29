@@ -14,7 +14,11 @@ name inside the archive or a patch's text.
 and builds the host tests, qemu-direct and qemu-psci, printing only
 "H1: builds", "H1: does not build" or "H1: does not apply".
 
-Usage: seal.py DIR [--build-check] [--repo REPO]
+--source TEXT names who wrote the cases in cases.json (default: the
+owner); the c3 record's amendment of 2026-11-29 uses it for the cases a
+read-only agent wrote.
+
+Usage: seal.py DIR [--build-check] [--repo REPO] [--source TEXT]
 """
 import argparse
 import base64
@@ -144,10 +148,11 @@ def main(argv=None):
     ap.add_argument("dir")
     ap.add_argument("--build-check", action="store_true")
     ap.add_argument("--repo", default=os.path.join(HERE, "..", ".."))
+    ap.add_argument("--source", help="who wrote the cases, for cases.json (default: the owner)")
     args = ap.parse_args(argv)
     d = os.path.abspath(args.dir).rstrip(os.sep)
     try:
-        doc, archive = collect(d)
+        doc, archive = collect(d, **({"source": args.source} if args.source else {}))
         text = encode(archive)
     except SealError as e:
         print(f"seal: {e}", file=sys.stderr)

@@ -69,6 +69,16 @@ class Seal(unittest.TestCase):
         self.assertTrue(all(c["source"] == "heldout" for c in doc["cases"]))
         self.assertEqual(doc["expect"]["H2"], {"M6": "finding"})
 
+    def test_source(self):
+        d = owner_dir(self.root)
+        self.assertIn("owner", seal.collect(d)[0]["source"])
+        self.assertEqual(seal.collect(d, source="an agent")[0]["source"], "an agent")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(seal.main([d, "--source", "an agent"]), 0)
+        with tarfile.open(d + ".tar.gz") as t:
+            self.assertEqual(json.load(t.extractfile("cases.json"))["source"], "an agent")
+
     def test_refusals(self):
         with self.assertRaises(seal.SealError):
             seal.collect(owner_dir(self.root, cls="NOT-A-CLASS"))
