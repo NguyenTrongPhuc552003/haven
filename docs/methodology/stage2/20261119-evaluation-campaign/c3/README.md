@@ -310,3 +310,19 @@ test, so the archive does not call these cases the owner's.
 | B4 | the history of `main` between the hash commit and the run | no change under `tools/readback/`, `tools/campaign/` or HAVEN's sources |
 | B5 | the run | every case gives a verdict from every method it applies to; no method errors on a case that builds |
 | B6 | the scored results | every disagreement with the agent's expectations and every miss of M6 has a named cause, recorded before anything changes |
+
+## Blind cases: written and sealed (rows B1 to B3, 2026-11-29)
+
+| Row | Result |
+| - | - |
+| B1 | the agent returned ten cases (H1 to H10) over five enforcement points: stage 2 (S2-TYPE, S2-EXTRA, S2-MISSING), SMMU (SMMU-TAG, SMMU-EXTENT), GIC (GIC-ENABLE, GIC-PRIO), the EL2 timer and map (EL2-TIMER, EL2-MAP) and CPU assignment (CPU-ASSIGN); it expects M6 to miss two (an EL2-TIMER and a CPU-ASSIGN case), and it named its least certain predictions. **Holds** |
+| B2 | every edit's old text occurs once in its file at `14c27ff`; ten patches written by `make_patches.py` (difflib, kept with the archive in the workspace's `.work/`). **Holds** |
+| B3 | `seal.py --build-check`: ten of ten build (host tests, qemu-direct, qemu-psci). **Holds** |
+
+The agent was started a few minutes before this record's design merged
+(#238); its instructions are the design's step 1, word for word in
+substance, and nothing it saw changed in between (#238 touched only this
+record and `seal.py`). The archive's SHA-256 and count are in
+`BLIND-SHA256`. From this commit until the run's artifacts are read,
+nothing under `tools/readback/`, `tools/campaign/` or HAVEN's sources
+changes (row B4).
