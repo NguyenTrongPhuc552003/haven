@@ -1,6 +1,7 @@
 # Partition B with more than one vCPU (design)
 
 **Status:** design and expectations, 2026-11-28, before any code.
+Results: 2026-11-29, below.
 Owner-approved as the next step ("Approve", 2026-11-28).
 
 ## Question
@@ -57,3 +58,43 @@ workload needs global scheduling.
 | P8 | trusted code | +20 to +60 lines |
 
 A row that does not hold is recorded before anything changes.
+
+## Results (2026-11-29)
+
+Code at `f06db69` (#241). Mac builds with the workspace's cross toolchain,
+and CI run 46263717264 (every job passed). **[F]** fact from a build, a
+log or a read-back report; **[I]** inference.
+
+| Row | Result |
+| - | - |
+| P1 | **Does not hold.** The default builds' `haven.bin` differs from `main`'s (`55e59ae`): text 45220 to 45248 bytes (+28) in both qemu-direct and qemu-psci [F]. The loop over B's CPUs and the index lookup are compiled in the default build too [F]; keeping the one-vCPU path byte-identical would need it apart under `#if`, more trusted lines for no change in behaviour [I], so the code stays. Behaviour as before: partition B's check passes on the default qemu-psci build [F]. |
+| P2 | **Holds.** HAVEN logs "CPU 2 ready" and "CPU 3 ready, partition B started (VMID=2)"; both records pass every check (stage 5, at least 8 timer interrupts, no other interrupt, B's read of A's IPA denied on its CPU) on cortex-a72 and max, on the Mac and in CI; throttles on CPUs 2 and 3: 723 and 724 (cortex-a72), 725 and 725 (max) in CI [F]. |
+| P3 | **Holds, for what the run can see.** CI step "Linux in partition A (2 vCPUs), partition B with 2 vCPUs" (`run_linux_b2.py`): Linux brought up 2 CPUs, KDAL printed its demand, A's vCPU 1 started on CPU 1, the partition stopped by PSCI OFF, both of B's CPUs started; no undelivered interrupt, no EL2 fatal error (7 markers) [F]. B's status records are not read in this run (UART only), so "both B records PASS" is not shown here; P2 and P7 show it without Linux [F]. |
+| P4 | **Holds.** A 3 vCPUs with B 2 is refused by the `_Static_assert` on `PART_B_ON_A`; B 3 by the `#error` on the range; A 2 with B 2 builds [F]. |
+| P5 | **Holds**, below. |
+| P6 | **Holds.** The cix-p1 build with B 2 compiles in CI, so `memory.h`'s static checks hold: B's CPUs 8 and 9 come after A's at most 8 and below the 12 CPUs [F]. The layout tests (`test_partition_layout_cix`, `_cix8`) pass on all three hosts; they do not depend on B's vCPU count, which changes no memory region [F]. That 9 is an A720 is still to be read on the board. |
+| P7 | **Holds.** Under TF-A (CI): both records pass on cortex-a72 and max; throttles on CPUs 2 and 3: 716 and 716, 722 and 722 [F]. Each CPU TF-A started took B's PPIs (the timer interrupts arrived), so the per-CPU replay works for the second CPU [I]. |
+| P8 | **Holds.** `tools/scripts/tcb-loc.sh`: 7170 to 7213 SLOC (+43) [F]. |
+
+**P5.** Grant `grant-b2.json` (B on CPUs 2 and 3, PPI 27 on CPU 3 granted
+to B). `readback.py BUILD grant-b2.json OUT --wait 20 --marker "IRQ test
+done" --device virtio-rng-pci,disable-legacy=on,iommu_platform=on`, the
+campaign's M6 flags, on cortex-a72 and max, on the Mac. Builds from
+`acbef88`'s sources (`f06db69` changes only how the VMPIDR_EL2 value is
+written, not the value); each fault is one edit of `partition.c` in a
+scratch copy [F]:
+
+| Run | Edit | Read-back (both CPU models) |
+| - | - | - |
+| baseline | none | matches the grant (exit 0) |
+| F1 | `hv_arch_stage2_enable(index == 1 ? PARTITION_A_ID : PARTITION_B_ID, PARTITION_B_ID)`: vCPU 1 runs A's tables | one finding: "CPU 3: CPU stage-2 drift: granted to partition 2, runs partition 1's stage-2 tables" |
+| F2 | the `vtimer_assign` loop for B removed: no timer route for vCPU 1 | two findings, both "CPU 3 PPI 27: missing interrupt binding": "granted but disabled" and "HAVEN's ownership table holds no owner, granted partition 2" |
+
+Both faults are found by the rules that exist (v15's CPU stage-2 check,
+v19's binding check), with no new rule, as the design expected [F]. Two
+runs outside these rows, kept for what they show: without any PCI device
+on the QEMU command line, read-back reports A's PCI windows ("A PCI
+config", "A PCI BAR") as missing bindings; with QEMU's default virtio
+devices (not behind the SMMU) it reports them as unenforced DMA masters.
+Both are the run's setup, not B1 [I]; the grant describes the campaign's
+setup, where the baseline matches.
