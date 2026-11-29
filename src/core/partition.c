@@ -345,12 +345,29 @@ static const struct hv_partition_mem part_b_mem_cfg = {
 #if HAVEN_PART_A_VCPUS > 1 && PART_A_CPU(1U) == 0
 #error "vCPU 1 must not be on CPU 0 (vCPU 0)"
 #endif
-#if HAVEN_PART_A_VCPUS > 1 && defined(PART_B_SIZE) && \
-	PART_A_CPU(1U) == PART_B_CPU
-#error "vCPU 1 must not be on partition B's CPU"
-#endif
 #if HAVEN_PART_A_VCPUS > 2 && PART_A_CPU(1U) == PART_A_CPU(2U)
 #error "vCPUs 1 and 2 must not share a CPU"
+#endif
+
+/* vCPUs of partition B (CMake HAVEN_PART_B_VCPUS, design B1 of
+ * 20261128-partition-b-vcpus): HAVEN starts each at boot on PART_B_CPU(i);
+ * they share B's memory and send no interrupts to each other. */
+#ifndef HAVEN_PART_B_VCPUS
+#define HAVEN_PART_B_VCPUS 1
+#endif
+#ifdef PART_B_SIZE
+#if HAVEN_PART_B_VCPUS < 1 || HAVEN_PART_B_VCPUS > PART_B_MAX_VCPUS
+#error "HAVEN_PART_B_VCPUS must be from 1 to the platform's PART_B_MAX_VCPUS"
+#endif
+/* A CPU runs vCPUs of one partition only (A's first three are checked;
+ * cix-p1's memory.h places B above all of A's). */
+#define PART_B_ON_A(j)                                                   \
+	(HAVEN_PART_B_VCPUS > (j) &&                                     \
+	 (PART_A_CPU(0U) == PART_B_CPU(j) ||                             \
+	  (HAVEN_PART_A_VCPUS > 1 && PART_A_CPU(1U) == PART_B_CPU(j)) || \
+	  (HAVEN_PART_A_VCPUS > 2 && PART_A_CPU(2U) == PART_B_CPU(j))))
+_Static_assert(!PART_B_ON_A(0U) && !PART_B_ON_A(1U),
+	       "a CPU would run vCPUs of partitions A and B");
 #endif
 #ifdef HAVEN_PART_A_DTB_IPA
 _Static_assert(HAVEN_PART_A_DTB_IPA >= PART_A_IPA_BASE &&
@@ -377,7 +394,8 @@ static const struct hv_irq_route part_a_irqs[] = {
 static const struct hv_irq_route part_b_irqs[] = {
 	{.irq_id = PART_B_VTIMER_PPI,
 	 .owner_partition_id = PARTITION_B_ID,
-	 .target_cpu = PART_B_CPU},
+	 .target_cpu = PART_B_CPU(0U)},
+	/* vCPUs 1 to N-1: the same PPI on their CPUs (partitions_launch) */
 };
 #endif
 
@@ -385,7 +403,7 @@ static const struct hv_irq_route part_b_irqs[] = {
 static const struct hv_irq_route part_b_spi = {.irq_id = PART_B_SPI_INTID,
 					       .owner_partition_id =
 						       PARTITION_B_ID,
-					       .target_cpu = PART_B_CPU};
+					       .target_cpu = PART_B_CPU(0U)};
 #endif
 
 /* -----------------------------------------------------------------------
@@ -444,9 +462,20 @@ extern void secondary_entry(void);
  * Enables stage-2 translation for Partition B and ERETSs into
  * Partition B's EL1 entry point.  This function never returns.
  */
+/* B's vCPU index on physical CPU cpu, or -1. */
+static int part_b_index(hv_u32 cpu)
+{
+	for (hv_u32 i = 0; i < HAVEN_PART_B_VCPUS; i++)
+		if (PART_B_CPU(i) == cpu)
+			return (int)i;
+	return -1;
+}
+
 __attribute__((noreturn)) static void
 partition_b_secondary_cpu_init(uint64_t cpu_id)
 {
+	int index = part_b_index((hv_u32)cpu_id);
+
 	/* Per-CPU EL2 state first (FINDINGS B2).  A CPU started by PSCI
 	 * CPU_ON enters EL2 with HCR_EL2, VTCR_EL2 and VBAR_EL2 at their reset
 	 * values: in QEMU HCR_EL2.RW = 0 made the ERET below an illegal
@@ -456,12 +485,16 @@ partition_b_secondary_cpu_init(uint64_t cpu_id)
 	hv_arch_phys_irq_cpu_init();
 
 	hv_arch_stage2_enable(PARTITION_B_ID, PARTITION_B_ID);
+	/* The guest finds its vCPU index in MPIDR_EL1.Aff0 (bit 31 is RES1). */
+	__asm__ volatile("msr vmpidr_el2, %0"
+			 :
+			 : "r"((hv_u64)(index < 0 ? 0 : index) | (1ULL << 31)));
 	hv_arch_set_cpu_partition(hv_arch_cpu_id(), PARTITION_B_ID);
 
 	/* FINDINGS B3: enter B only on the primary's go; a CPU that is not
 	 * B's, or that reports after the primary gave up, parks here. */
-	if (cpu_id != PART_B_CPU || hv_arch_cpu_id() != PART_B_CPU ||
-	    !hv_arch_cpu_report_ready(PART_B_CPU)) {
+	if (index < 0 || hv_arch_cpu_id() != cpu_id ||
+	    !hv_arch_cpu_report_ready((uint32_t)cpu_id)) {
 		hv_arch_set_cpu_partition(hv_arch_cpu_id(), 0U);
 		for (;;)
 			__asm__ volatile("wfe");
@@ -470,10 +503,10 @@ partition_b_secondary_cpu_init(uint64_t cpu_id)
 	/* Firmware's CPU_ON may have reset this CPU's redistributor after CPU 0
 	 * enabled B's PPIs on it (TF-A does; 20261122-firmware-redistributor).
 	 * Before the budget start, which enables HAVEN's own timer PPI. */
-	(void)hv_irq_cpu_online(PART_B_CPU);
+	(void)hv_irq_cpu_online((uint32_t)cpu_id);
 
-	/* CPU time budget enforced by the EL2 timer from here on. */
-	(void)hv_arch_budget_start(PART_B_CPU, part_b_budget.budget_ns,
+	/* CPU time budget enforced by the EL2 timer from here on, per vCPU. */
+	(void)hv_arch_budget_start((uint32_t)cpu_id, part_b_budget.budget_ns,
 				   part_b_budget.period_ns);
 
 	/* ERET to Partition B entry at its IPA base. */
@@ -807,6 +840,60 @@ static void part_a_vgic_setup(void)
  * hardware interaction.
  * ----------------------------------------------------------------------- */
 
+#if (defined(HAVEN_PART_A_DTB_IPA) && HAVEN_PART_A_VCPUS > 1) || \
+	(defined(PART_B_SIZE) && HAVEN_PART_B_VCPUS > 1)
+/* The EL1 virtual timer PPI of a vCPU after the first, on its CPU. */
+static void vtimer_assign(hv_u32 partition, hv_u32 cpu, const char *fail)
+{
+	const struct hv_irq_route vtimer = {.irq_id = 27U,
+					    .owner_partition_id = partition,
+					    .target_cpu = cpu};
+
+	if (hv_irq_assign(&vtimer) != HV_OK)
+		hv_panic(fail);
+}
+#endif
+
+#if defined(PART_B_SIZE) && defined(HAVEN_ARCH_ARM64)
+/* Bring up one of partition B's CPUs via PSCI and point it at Haven's
+ * secondary spin-loop. Once the mailbox is filled (hv_arch_secondary_start),
+ * the CPU jumps to partition_b_secondary_cpu_init and ERETs into B.
+ *
+ * The PSCI CPU_ON call is asynchronous: the CPU may still be waking up
+ * when we write the mailbox, so the SEV in hv_arch_secondary_start
+ * guarantees the wake-up is observed. */
+static void part_b_start_cpu(hv_u32 cpu)
+{
+	extern void hv_printk(const char *fmt, ...);
+
+	if (hv_arch_logical_mpidr(cpu) == HV_ARCH_NO_CPU) {
+		/* No MPIDR to switch on: never issue CPU_ON for an index the
+		 * platform's CPU map does not contain (control L5). */
+		hv_printk("HAVEN: no CPU %u in the CPU map - partition B not "
+			  "started\n",
+			  (unsigned)cpu);
+	} else if (hv_arch_psci_cpu_on(hv_arch_logical_mpidr(cpu),
+				       (uintptr_t)secondary_entry) == 0) {
+		hv_arch_secondary_start(cpu, partition_b_secondary_cpu_init);
+		/* PSCI success only means the CPU was switched on; partition B
+		 * runs there when the CPU reports its EL2 setup done (B3). */
+		if (hv_arch_cpu_wait_ready(cpu, PART_B_READY_US))
+			hv_printk("HAVEN: CPU %u ready, partition B started "
+				  "(VMID=%u)\n",
+				  (unsigned)cpu, PARTITION_B_ID);
+		else
+			hv_printk("HAVEN: CPU %u not ready within %u ms - "
+				  "partition B not started\n",
+				  (unsigned)cpu,
+				  (unsigned)(PART_B_READY_US / 1000U));
+	} else {
+		hv_printk("HAVEN: PSCI CPU_ON failed for CPU %u - partition B "
+			  "inactive\n",
+			  (unsigned)cpu);
+	}
+}
+#endif
+
 void partitions_launch(void)
 {
 	hv_u32 i;
@@ -868,15 +955,9 @@ void partitions_launch(void)
 #if defined(HAVEN_PART_A_DTB_IPA) && HAVEN_PART_A_VCPUS > 1
 	/* vCPUs 1 to N-1: the virtual timer PPI on their CPUs, before the
 	 * GIC models are set up (they disable what the partition owns). */
-	for (i = 1U; i < HAVEN_PART_A_VCPUS; ++i) {
-		const struct hv_irq_route vtimer = {
-			.irq_id = 27U,
-			.owner_partition_id = PARTITION_A_ID,
-			.target_cpu = PART_A_CPU(i)};
-
-		if (hv_irq_assign(&vtimer) != HV_OK)
-			hv_panic("partition A IRQ assignment failed");
-	}
+	for (i = 1U; i < HAVEN_PART_A_VCPUS; ++i)
+		vtimer_assign(PARTITION_A_ID, PART_A_CPU(i),
+			      "partition A IRQ assignment failed");
 #endif
 	hv_printk("HAVEN: partition A IRQs assigned (SPI " HV_STR(
 		PART_A_UART_INTID) " -> CPU 0)\n");
@@ -891,6 +972,11 @@ void partitions_launch(void)
 			hv_panic("partition B IRQ assignment failed");
 		}
 	}
+#if HAVEN_PART_B_VCPUS > 1
+	for (i = 1U; i < HAVEN_PART_B_VCPUS; ++i)
+		vtimer_assign(PARTITION_B_ID, PART_B_CPU(i),
+			      "partition B IRQ assignment failed");
+#endif
 	hv_printk("HAVEN: partition B IRQs assigned (PPI 27 on CPU 2)\n");
 #ifdef PART_B_SPI_INTID
 	if (hv_irq_assign(&part_b_spi) != HV_OK) {
@@ -929,36 +1015,9 @@ void partitions_launch(void)
 	hv_arch_stage2_enable(PARTITION_A_ID, PARTITION_A_ID);
 
 #ifdef PART_B_SIZE
-	/* Bring up CPU 2 via PSCI and point it at Haven's secondary spin-loop.
-	 * Once the mailbox is filled (hv_arch_secondary_start below), CPU 2
-	 * will jump to partition_b_secondary_cpu_init and ERET into Partition B.
-	 *
-	 * The PSCI CPU_ON call is asynchronous: CPU 2 may still be waking up
-	 * when we write the mailbox, so the SEV in hv_arch_secondary_start
-	 * guarantees the wake-up is observed. */
-	if (hv_arch_logical_mpidr(PART_B_CPU) == HV_ARCH_NO_CPU) {
-		/* No MPIDR to switch on: never issue CPU_ON for an index the
-		 * platform's CPU map does not contain (control L5). */
-		hv_printk("HAVEN: no CPU 2 in the CPU map - partition B not "
-			  "started\n");
-	} else if (hv_arch_psci_cpu_on(hv_arch_logical_mpidr(PART_B_CPU),
-				       (uintptr_t)secondary_entry) == 0) {
-		hv_arch_secondary_start(PART_B_CPU,
-					partition_b_secondary_cpu_init);
-		/* PSCI success only means the CPU was switched on; partition B
-		 * starts when CPU 2 reports its EL2 setup done (B3). */
-		if (hv_arch_cpu_wait_ready(PART_B_CPU, PART_B_READY_US))
-			hv_printk("HAVEN: CPU 2 ready, partition B started "
-				  "(VMID=%u)\n",
-				  PARTITION_B_ID);
-		else
-			hv_printk("HAVEN: CPU 2 not ready within %u ms - "
-				  "partition B not started\n",
-				  (unsigned)(PART_B_READY_US / 1000U));
-	} else {
-		hv_printk(
-			"HAVEN: PSCI CPU_ON failed for CPU 2 - partition B inactive\n");
-	}
+	/* Partition B's vCPUs, one CPU at a time (part_b_start_cpu). */
+	for (i = 0U; i < HAVEN_PART_B_VCPUS; ++i)
+		part_b_start_cpu(PART_B_CPU(i));
 #endif /* PART_B_SIZE */
 
 	hv_printk("HAVEN: ERET -> partition A entry IPA=0x%lx\n",

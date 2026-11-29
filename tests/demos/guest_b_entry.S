@@ -35,6 +35,10 @@
  */
 
 /* Simulated RTOS "task" workload: spin 2^20 iterations per period. */
+#ifndef GUEST_B_VCPUS
+#define GUEST_B_VCPUS 1 /* CMake HAVEN_PART_B_VCPUS */
+#endif
+
 #define TASK_SPIN_ITERS  0x100000
 
         .section ".text.entry", "ax"
@@ -42,8 +46,15 @@
         .type   _guest_b_start, %function
 
 _guest_b_start:
-        /* Set up EL1 stack. */
+        /* Set up EL1 stack: 4 KB per vCPU, below the top for vCPU 0.
+         * HAVEN sets VMPIDR_EL2 to the vCPU index (Aff0); an index out of
+         * range falls back to 0. */
+        mrs     x9, mpidr_el1
+        and     x9, x9, #0xff
+        cmp     x9, #GUEST_B_VCPUS
+        csel    x9, x9, xzr, lo
         adr     x0, _guest_b_stack_top
+        sub     x0, x0, x9, lsl #12
         mov     sp, x0
 
         /* Caches on: EL1 identity map (tests/demos/guest_mmu.c) */
@@ -87,10 +98,10 @@ rtos_task_body:
         ret
 
 /* -----------------------------------------------------------------------
- * 4 KB stack for partition B guest stub
+ * 4 KB stack per vCPU of partition B's guest stub
  * ----------------------------------------------------------------------- */
         .section ".bss.stack", "aw"
         .align  12
 _guest_b_stack:
-        .space  4096
+        .space  4096 * GUEST_B_VCPUS
 _guest_b_stack_top:
