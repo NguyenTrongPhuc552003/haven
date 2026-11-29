@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Boot a qemu-psci HAVEN build and check that partition B runs on CPU 2.
 
-Usage: scripts/qemu/partition-b-check.py [build-dir] [cpu] [seconds] [--tfa DIR]
+Usage: scripts/qemu/partition-b-check.py [build-dir] [cpu] [seconds] [--tfa DIR] [--b-vcpus N]
   build-dir  directory with haven.bin, guest_a.bin, guest_b.bin, guest_b.elf
              (default: build; configure with -DHAVEN_BOOT_PROFILE=qemu-psci)
   cpu        QEMU CPU model (default: cortex-a72)
@@ -18,8 +18,12 @@ B's stage-2 maps IPA 0x60000000 to PA 0xA0800000 (PART_B_IPA_BASE and
 PART_B_PA_BASE in src/platform/qemu-virt/memory.h, and the loader address
 below).
 
+With --b-vcpus N (a build with HAVEN_PART_B_VCPUS=N), partition B's N
+records are read (one per vCPU, on CPUs 2 to 1 + N) and each is checked.
+
 Writes <build-dir>/evidence/partition-b-<cpu>-uart.log and
-partition-b-<cpu>-status.json; exits 0 only when every check passes.
+partition-b-<cpu>-status.json (vCPU 0; partition-b-<cpu>-vcpu<i>-status.json
+for the others); exits 0 only when every check passes.
 Needs qemu-system-aarch64 and an aarch64 nm on PATH.
 """
 
@@ -91,15 +95,16 @@ def read_status(m, status_pa):
     return dict(zip(FIELDS, (m.read32(status_pa + 4 * i) for i in range(len(FIELDS)))))
 
 
-def b_checks(log, status):
-    """The ten partition B checks, as (name, ok) pairs; also used by
-    uefi-boot-check.py, which boots the same images through the UEFI loader."""
+def b_checks(log, status, bcpu=2):
+    """The ten partition B checks of the vCPU on physical CPU bcpu, as (name,
+    ok) pairs; also used by uefi-boot-check.py, which boots the same images
+    through the UEFI loader."""
     denied_b = [l for l in log.splitlines() if "Denied stage-2 violation" in l and "IPA=0x40000000" in l]
     return [
-        ("CPU 2 ready, partition B started", "CPU 2 ready, partition B started" in log),
+        (f"CPU {bcpu} ready, partition B started", f"CPU {bcpu} ready, partition B started" in log),
         ("partition B IRQs assigned", "partition B IRQs assigned" in log),
         ("partition A: IRQ test done", "PARTITION_A: IRQ test done" in log),
-        ("B's read of A's IPA denied on CPU 2", any("cpu=2" in l for l in denied_b)),
+        (f"B's read of A's IPA denied on CPU {bcpu}", any(f"cpu={bcpu}" in l for l in denied_b)),
         ("B status magic", status["magic"] == GUEST_B_MAGIC),
         ("B reached stage 5 (done)", status["stage"] == 5),
         (f"B timer interrupts >= {TIMER_IRQS}", status["timer_irqs"] >= TIMER_IRQS),
@@ -112,6 +117,11 @@ def b_checks(log, status):
 def main():
     argv = sys.argv[1:]
     tfa = None
+    nb = 1  # partition B's vCPUs (HAVEN_PART_B_VCPUS), on CPUs 2, 3, ...
+    if "--b-vcpus" in argv:
+        i = argv.index("--b-vcpus")
+        nb = int(argv[i + 1])
+        del argv[i:i + 2]
     if "--tfa" in argv:
         i = argv.index("--tfa")
         if i + 1 >= len(argv):
@@ -159,7 +169,8 @@ def main():
         "-device", f"loader,file={build}/guest_a.bin,addr=0x80800000,force-raw=on",
         "-device", f"loader,file={build}/guest_b.bin,addr={PART_B_PA_BASE:#x},force-raw=on",
     ], cwd=tfa)
-    status = dict.fromkeys(FIELDS, 0)
+    record = 4 * 19  # one record: FIELDS and a pad word (guest_b_timer.c)
+    statuses = [dict.fromkeys(FIELDS, 0) for _ in range(nb)]
     budgets = {}
     log = ""
     try:
@@ -168,15 +179,15 @@ def main():
             time.sleep(0.05)
         m = QMP(sock)
         while time.time() - t0 < limit and q.poll() is None:
-            status = read_status(m, status_pa)
+            statuses = [read_status(m, status_pa + record * v) for v in range(nb)]
             log = open(uart, errors="replace").read() if os.path.exists(uart) else ""
-            if status["stage"] == 5 and "PARTITION_A: IRQ test done" in log:
+            if all(st["stage"] == 5 for st in statuses) and "PARTITION_A: IRQ test done" in log:
                 break
             time.sleep(0.25)
         time.sleep(0.5)  # let the last HAVEN lines reach the log
         budgets = {}
         if budget_pa is not None and q.poll() is None:
-            for c in (0, 2):  # struct cpu_budget: 5 x u64, then 4 x u32 (56 bytes)
+            for c in [0] + [2 + v for v in range(nb)]:  # struct cpu_budget: 5 x u64, then 4 x u32 (56 bytes)
                 base = budget_pa + 56 * c
                 lo = lambda off: m.read32(base + off) | (m.read32(base + off + 4) << 32)
                 budgets[c] = {"budget_ticks": lo(8), "max_late_ticks": lo(32),
@@ -188,20 +199,26 @@ def main():
         if os.path.exists(sock):
             os.remove(sock)
     log = open(uart, errors="replace").read() if os.path.exists(uart) else ""
-    status["status_pa"] = status_pa
-    rec = {k: (hex(v) if k in ("magic", "status_pa") else v) for k, v in status.items()}
-    rec["haven_budgets"] = budgets
-    json.dump(rec, open(os.path.join(out, f"partition-b-{cpu}-status.json"), "w"), indent=1)
+    for v, status in enumerate(statuses):
+        status["status_pa"] = status_pa + record * v
+        rec = {k: (hex(x) if k in ("magic", "status_pa") else x) for k, x in status.items()}
+        rec["haven_budgets"] = budgets
+        name = f"partition-b-{cpu}-status.json" if v == 0 else f"partition-b-{cpu}-vcpu{v}-status.json"
+        json.dump(rec, open(os.path.join(out, name), "w"), indent=1)
 
     print(f"---- UART ({uart}) ----")
     print(log, end="")
     print("---------------------")
-    print("partition B status @PA %#x: %s" % (status_pa, ", ".join(
-        f"{k}={status[k]:#x}" if k == "magic" else f"{k}={status[k]}" for k in FIELDS)))
+    for v, status in enumerate(statuses):
+        print("partition B vCPU %d status @PA %#x: %s" % (v, status["status_pa"], ", ".join(
+            f"{k}={status[k]:#x}" if k == "magic" else f"{k}={status[k]}" for k in FIELDS)))
     for c, b in budgets.items():  # reported, not judged here (QEMU timing)
         print(f"Haven budget CPU {c}: active={b['active']} throttles={b['throttles']} "
               f"missed={b['missed']} max_late_ticks={b['max_late_ticks']}")
-    checks = b_checks(log, status)
+    checks = []
+    for v, status in enumerate(statuses):
+        tag = f"vCPU {v}: " if nb > 1 else ""
+        checks += [(tag + n, ok) for n, ok in b_checks(log, status, 2 + v)]
     for name, ok in checks:
         print(("ok      " if ok else "MISSING ") + name)
     ok = all(c for _, c in checks)

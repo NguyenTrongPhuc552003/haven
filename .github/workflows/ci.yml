@@ -136,6 +136,24 @@ jobs:
         run: python3 scripts/qemu/partition-b-check.py build-psci cortex-a72
       - name: Partition B check (max)
         run: python3 scripts/qemu/partition-b-check.py build-psci max
+      # Partition B with two vCPUs on CPUs 2 and 3
+      # (docs/methodology/stage2/20261128-partition-b-vcpus, row P2).
+      - name: Cross-compile (qemu-psci, partition B with 2 vCPUs)
+        run: |
+          cmake --preset arm64-qemu -B build-psci-b2 -DHAVEN_BOOT_PROFILE=qemu-psci -DHAVEN_PART_B_VCPUS=2
+          cmake --build build-psci-b2
+      - name: Partition B check, 2 vCPUs (cortex-a72)
+        run: python3 scripts/qemu/partition-b-check.py build-psci-b2 cortex-a72 --b-vcpus 2
+      - name: Partition B check, 2 vCPUs (max)
+        run: python3 scripts/qemu/partition-b-check.py build-psci-b2 max --b-vcpus 2
+      # A with 3 vCPUs would share CPU 3 with B's vCPU 1: refused at
+      # compile time (row P4).
+      - name: Partition A 3 vCPUs with B 2 vCPUs is refused
+        run: |
+          cmake --preset arm64-qemu -B build-p4 -DHAVEN_BOOT_PROFILE=qemu-psci \
+            -DHAVEN_PART_A_DTB_IPA=0x50000000 -DHAVEN_PART_A_VCPUS=3 -DHAVEN_PART_B_VCPUS=2
+          if cmake --build build-p4 > build-p4.log 2>&1; then echo "built; expected a refusal"; exit 1; fi
+          grep "a CPU would run vCPUs of partitions A and B" build-p4.log
       # SOURCE_DATE_EPOCH is the HEAD commit time (cmake/reproducible.cmake):
       # a second build minutes later must give the same image.
       - name: Reproducibility (rebuild and compare haven.bin)
@@ -156,6 +174,11 @@ jobs:
         run: |
           cmake --preset arm64-cix-p1 -B build-cix-p1-linux -DHAVEN_PART_A_DTB_IPA=0x110000000 -DHAVEN_PART_A_VCPUS=8
           cmake --build build-cix-p1-linux
+      # Partition B on logical CPUs 8 and 9 (row P6).
+      - name: Cross-compile (cix-p1 draft, partition B with 2 vCPUs, no boot)
+        run: |
+          cmake --preset arm64-cix-p1 -B build-cix-p1-b2 -DHAVEN_PART_B_VCPUS=2
+          cmake --build build-cix-p1-b2
       - name: UEFI probe and loader at EL2 in QEMU (L0, L1b)
         run: |
           sudo apt-get -o Acquire::Retries=5 install -y -qq --no-install-recommends qemu-efi-aarch64
@@ -197,6 +220,15 @@ jobs:
         run: python3 scripts/qemu/partition-b-check.py build-tfa cortex-a72 60 --tfa "$RUNNER_TEMP/tfa/build/qemu/release"
       - name: Partition B check under TF-A (max)
         run: python3 scripts/qemu/partition-b-check.py build-tfa max 60 --tfa "$RUNNER_TEMP/tfa/build/qemu/release"
+      # Each CPU TF-A starts for B replays its PPIs (row P7).
+      - name: Cross-compile (qemu-tfa profile, partition B with 2 vCPUs)
+        run: |
+          cmake --preset arm64-qemu -B build-tfa-b2 -DHAVEN_BOOT_PROFILE=qemu-tfa -DHAVEN_PART_B_VCPUS=2
+          cmake --build build-tfa-b2
+      - name: Partition B check under TF-A, 2 vCPUs (cortex-a72)
+        run: python3 scripts/qemu/partition-b-check.py build-tfa-b2 cortex-a72 60 --b-vcpus 2 --tfa "$RUNNER_TEMP/tfa/build/qemu/release"
+      - name: Partition B check under TF-A, 2 vCPUs (max)
+        run: python3 scripts/qemu/partition-b-check.py build-tfa-b2 max 60 --b-vcpus 2 --tfa "$RUNNER_TEMP/tfa/build/qemu/release"
 
   # Linux with KDAL in partition A on 2 and 3 vCPUs, partition B beside it
   # (docs/methodology/stage2/20261112-e4-ci-linux). Kernel: the pinned
@@ -228,9 +260,17 @@ jobs:
           grep -h "DMA grant" build/linux-runs/N*/uart.log || true
       - name: Check the UART logs
         run: python3 scripts/qemu/linux-partition-check.py build/linux-runs
+      # Linux on 2 vCPUs beside partition B on 2 vCPUs
+      # (docs/methodology/stage2/20261128-partition-b-vcpus, row P3).
+      - name: Linux in partition A (2 vCPUs), partition B with 2 vCPUs
+        env:
+          IMAGE: ${{ steps.lp.outputs.image }}
+        run: |
+          python3 docs/methodology/stage2/20261128-partition-b-vcpus/run_linux_b2.py "$PWD" "$PWD/kdal" \
+            "$IMAGE" "$PWD/kdal/kdal.ko" build/linux-b2
       - name: Show the UART logs on failure
         if: failure()
-        run: for f in build/linux-runs/N*/uart.log; do echo "== $f"; tail -60 "$f"; done
+        run: for f in build/linux-runs/N*/uart.log build/linux-b2/N*/uart.log; do [ -f "$f" ] || continue; echo "== $f"; tail -60 "$f"; done
 
   ci-ok:
     name: ci ok

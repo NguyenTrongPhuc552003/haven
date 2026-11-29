@@ -44,8 +44,13 @@
 #define PART_A_VGICD_IPA 0x08000000ULL
 #define PART_A_VGICR_IPA 0x080a0000ULL
 
-/* Partition B's CPU */
+/* Partition B's CPU, the first of its vCPUs. Design B1 of
+ * 20261128-partition-b-vcpus: vCPU i on PART_B_CPU_N(i), started by HAVEN
+ * at boot. With two, CPU 3 is B's, so partition A has at most two vCPUs
+ * (partition.c refuses the overlap). */
 #define PART_B_CPU 2U
+#define PART_B_MAX_VCPUS 2
+#define PART_B_CPU_N(i) (PART_B_CPU + (i))
 
 /* Partition A's vCPUs (Linux guest, multi-vcpu.md): at most 3, because
  * CPU 2 is partition B's. vCPU 0 on CPU 0, vCPU 1 on partition.c's

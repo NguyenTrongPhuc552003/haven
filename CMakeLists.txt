@@ -212,6 +212,12 @@ if(HAVEN_ARCH_ARM64)
         endif()
         target_compile_definitions(haven PRIVATE HAVEN_PART_A_VCPUS=${HAVEN_PART_A_VCPUS})
     endif()
+    # Partition B's vCPUs (design B1 of 20261128-partition-b-vcpus), one per
+    # CPU from PART_B_CPU; the guest gets a status record and a stack each.
+    set(HAVEN_PART_B_VCPUS 1 CACHE STRING "vCPUs of partition B (1 to the platform's PART_B_MAX_VCPUS)")
+    if(NOT HAVEN_PART_B_VCPUS STREQUAL "1")
+        target_compile_definitions(haven PRIVATE HAVEN_PART_B_VCPUS=${HAVEN_PART_B_VCPUS})
+    endif()
     # Interrupt IDs of the emulated GIC (include/haven/vgic.h): 64 unless the
     # platform needs more. cix-p1: 352 (ITLinesNumber 10) covers its granted
     # SPIs, UART2 = 330 and UART3 = 331
@@ -307,6 +313,9 @@ if(HAVEN_ARCH_ARM64)
         ${CMAKE_SOURCE_DIR}/arch/arm64/include
         ${CMAKE_SOURCE_DIR}/include
     )
+    if(NOT HAVEN_PART_B_VCPUS STREQUAL "1")
+        target_compile_definitions(guest_b PRIVATE GUEST_B_VCPUS=${HAVEN_PART_B_VCPUS})
+    endif()
     target_link_options(guest_b PRIVATE
         -T ${CMAKE_SOURCE_DIR}/linker-guest-b.ld
         -nostdlib -static
