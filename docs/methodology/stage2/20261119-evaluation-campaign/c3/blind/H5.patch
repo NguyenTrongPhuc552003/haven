@@ -1,0 +1,11 @@
+--- a/src/platform/qemu-virt/memory.h
++++ b/src/platform/qemu-virt/memory.h
+@@ -91,7 +91,7 @@
+ #define PART_A_DMA_BAR_SIZE 0x4000UL
+ #define PART_A_DMA_IPA (PART_A_IPA_BASE + 0x1F000000UL)
+ #define PART_A_DMA_PA (PART_A_PA_BASE + 0x1F000000UL)
+-#define PART_A_DMA_SIZE 0x100000UL
++#define PART_A_DMA_SIZE 0x200000UL
+ 
+ #ifdef HAVEN_CAMPAIGN_GRANT2
+ /* Grant 2 of the evaluation campaign's scenario 3 (a build option, off by

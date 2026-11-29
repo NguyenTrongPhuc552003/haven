@@ -1,0 +1,11 @@
+--- a/src/core/partition.c
++++ b/src/core/partition.c
+@@ -109,7 +109,7 @@
+ 	.partition_id = PARTITION_A_ID,
+ 	.regions = part_a_regions,
+ 	/* DRAM + UART MMIO (+ read-only region) */
+-	.region_count = sizeof(part_a_regions) / sizeof(part_a_regions[0]),
++	.region_count = 2U,
+ };
+ 
+ /* -----------------------------------------------------------------------

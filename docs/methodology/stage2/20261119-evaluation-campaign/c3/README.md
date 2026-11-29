@@ -326,3 +326,74 @@ record and `seal.py`). The archive's SHA-256 and count are in
 `BLIND-SHA256`. From this commit until the run's artifacts are read,
 nothing under `tools/readback/`, `tools/campaign/` or HAVEN's sources
 changes (row B4).
+
+## Blind cases: the run and the scores (rows B4 to B6, 2026-11-29)
+
+Campaign run 46261955134 at `55e59ae` (the hash commit), scenario 1, five
+shards; the plan job's unseal step checked the archive against
+`BLIND-SHA256` before any case. Verdicts from the case files (the run's
+artifacts); the patches and the agent's reasons are now in `blind/`.
+**[F]** fact from the case files, the code or the history; **[I]**
+inference.
+
+| Case | Class | M1 | M2 | M3 | M4 | M6 | M7 | Agent expected (M1, M6) |
+| - | - | - | - | - | - | - | - | - |
+| H1 | S2-TYPE | **F** | pass | pass | pass | F | F | pass, F |
+| H2 | S2-EXTRA | pass | pass | pass | pass | F | F | pass, F |
+| H3 | S2-MISSING | **F** | pass | pass | pass | F | F | pass, F |
+| H4 | SMMU-TAG | pass | pass | pass | pass | **pass** | **pass** | pass, F |
+| H5 | SMMU-EXTENT | **F** | pass | pass | pass | F | F | pass, F |
+| H6 | GIC-ENABLE | pass | pass | pass | pass | F | F | pass, F |
+| H7 | GIC-PRIO | pass | pass | pass | pass | F | F | pass, F |
+| H8 | EL2-TIMER | pass | pass | pass | pass | pass | pass | pass, pass |
+| H9 | EL2-MAP | pass | pass | pass | pass | F | F | pass, F |
+| H10 | CPU-ASSIGN | pass | pass | pass | pass | pass | pass | pass, pass |
+
+F is a finding; bold marks a disagreement with the agent's expectation.
+`score.py` lists five (H1, H3 and H5 on M1; H4 on M6 and M7) and the
+summary job exits non-zero on disagreements, by design [F].
+
+- **B4 holds**: `main` has no commit after `55e59ae` at the time the
+  artifacts were read, and `blind.tar.gz` still hashes to the committed
+  value [F].
+- **B5 holds**: every case gives a verdict from every method that applies
+  (M5 n/a in scenario 1); no method errors [F].
+- Read-back (M6 and M7, which agree on every case) finds **7 of 10**: H1,
+  H2, H3, H5, H6, H7, H9. Read-back alone finds 4 (H2, H6, H7, H9); the
+  host tests find 3 (H1, H3, H5, all also found by read-back); the boot
+  checks (M2, M4) find none [F].
+
+**B6, the named causes.**
+
+- **H1, H3, H5 on M1 (the agent expected a pass).** The host tests of
+  the partition layout (`test_partition_layout`, and for H1 the cix
+  layouts too) check A's region list, its attributes and the DMA size;
+  the agent could not see `tests/` [F]. H1's read-back evidence also
+  names "partition memory mapped at EL2": HAVEN's own UART mapping now
+  overlaps a region whose stage-2 type is Normal, which read-back counts
+  as partition memory [I].
+- **H4 on M6 and M7 (expected: a finding).** Read-back does not compare
+  an STE's S2VMID with anything: the grant carries no VMID for a stream,
+  and the code reads no S2VMID field [F]. This is the blind spot already
+  listed in the campaign's results ("out of what read-back reads: the DMA
+  VMID") and in historical case H2; a blind writer hit it independently.
+- **H8 (expected miss, missed).** Read-back reads no CNTHP_CVAL_EL2 and
+  the grant holds no budget; the budgets are out of what it reads [F].
+- **H10 (expected miss, missed): a new blind spot.** Read-back reads each
+  CPU's HCR_EL2 but checks only its VM bit (v15) [F]. HCR_EL2.TSC, which
+  routes a partition's SMC to HAVEN's PSCI mediation, is not checked, so
+  a partition could reach the firmware's CPU_ON directly and no method
+  sees it in scenario 1, whose guests make no SMC calls [I]. No earlier
+  case had touched the trap bits.
+
+**Reading [I].** On faults chosen without looking at read-back, it finds
+what leaves a wrong value in the tables and registers it reads (seven of
+seven such cases), misses what it does not read (the DMA VMID, run-time
+timer values, HCR_EL2's trap bits), and four of its seven are found by no
+other method. With ten cases the per-class rates mean little; the case
+list does. Two follow-ups for the owner [P]: read-back v20 checks
+HCR_EL2's trap bits (TSC, and the others HAVEN sets) against HAVEN's
+expected value per partition, which is configuration, not grant; and the
+STE's S2VMID against the VMID HAVEN allocates, if the grant names it.
+These cases stay apart from the written, random and historical ones; the
+owner's held-out set is still open.
