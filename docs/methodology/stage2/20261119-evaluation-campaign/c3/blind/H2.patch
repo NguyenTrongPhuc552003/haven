@@ -1,0 +1,10 @@
+--- a/arch/arm64/mm.c
++++ b/arch/arm64/mm.c
+@@ -138,7 +138,6 @@
+ 		 * descriptor vs 131 072 page descriptors). */
+ 		if (!(cur_ipa & (HV_BLOCK_SIZE_L2 - 1)) &&
+ 		    !(cur_pa & (HV_BLOCK_SIZE_L2 - 1)) &&
+-		    (end_ipa - cur_ipa) >= HV_BLOCK_SIZE_L2 &&
+ 		    !s2_desc_is_table((*l2)[l2_idx])) {
+ 			/* Write 2MB L2 block descriptor */
+ 			(*l2)[l2_idx] = (cur_pa & HV_BLOCK_MASK_L2) |

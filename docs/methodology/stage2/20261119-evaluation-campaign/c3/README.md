@@ -315,14 +315,124 @@ test, so the archive does not call these cases the owner's.
 
 | Row | Result |
 | - | - |
-| B1 | the agent returned ten cases (H1 to H10) over five enforcement points: stage 2 (S2-TYPE, S2-EXTRA, S2-MISSING), SMMU (SMMU-TAG, SMMU-EXTENT), GIC (GIC-ENABLE, GIC-PRIO), the EL2 timer and map (EL2-TIMER, EL2-MAP) and CPU assignment (CPU-ASSIGN); it expects M6 to miss two (an EL2-TIMER and a CPU-ASSIGN case), and it named its least certain predictions. **Holds** |
+| B1 | the agent returned ten cases (H1 to H10) over the taxonomy's four enforcement points: stage 2 (S2-TYPE, S2-EXTRA, S2-MISSING), SMMU (SMMU-TAG, SMMU-EXTENT), GIC (GIC-ENABLE, GIC-PRIO), CPU and EL2 (EL2-TIMER, EL2-MAP, CPU-ASSIGN); it expects M6 to miss two (an EL2-TIMER and a CPU-ASSIGN case), and it named its least certain predictions. **Holds** |
 | B2 | every edit's old text occurs once in its file at `14c27ff`; ten patches written by `make_patches.py` (difflib, kept with the archive in the workspace's `.work/`). **Holds** |
-| B3 | `seal.py --build-check`: ten of ten build (host tests, qemu-direct, qemu-psci). **Holds** |
+| B3 | `seal.py --build-check`: ten of ten compile (host tests, qemu-direct, qemu-psci); compiling, not passing: three then fail the host tests. **Holds** |
 
 The agent was started a few minutes before this record's design merged
 (#238); its instructions are the design's step 1, word for word in
 substance, and nothing it saw changed in between (#238 touched only this
-record and `seal.py`). The archive's SHA-256 and count are in
+record, `seal.py` and its test). The archive's SHA-256 and count are in
 `BLIND-SHA256`. From this commit until the run's artifacts are read,
 nothing under `tools/readback/`, `tools/campaign/` or HAVEN's sources
 changes (row B4).
+
+## Blind cases: the run and the scores (rows B4 to B6, 2026-11-29)
+
+Campaign run 46261955134 at `55e59ae` (the hash commit), scenario 1, five
+shards; the plan job's unseal step checked the archive against
+`BLIND-SHA256` before any case. Verdicts from the case files (the run's
+artifacts); the patches and the agent's reasons are now in `blind/`.
+**[F]** fact from the case files, the code or the history; **[I]**
+inference.
+
+| Case | Class | M1 | M2 | M3 | M4 | M6 | M7 | Agent expected (M1, M6) |
+| - | - | - | - | - | - | - | - | - |
+| H1 | S2-TYPE | **F** | pass | pass | pass | F | F | pass, F |
+| H2 | S2-EXTRA | pass | pass | pass | pass | F | F | pass, F |
+| H3 | S2-MISSING | **F** | pass | pass | pass | F | F | pass, F |
+| H4 | SMMU-TAG | pass | pass | pass | pass | **pass** | **pass** | pass, F |
+| H5 | SMMU-EXTENT | **F** | pass | pass | pass | F | F | pass, F |
+| H6 | GIC-ENABLE | pass | pass | pass | pass | F | F | pass, F |
+| H7 | GIC-PRIO | pass | pass | pass | pass | F | F | pass, F |
+| H8 | EL2-TIMER | pass | pass | pass | pass | pass | pass | pass, pass |
+| H9 | EL2-MAP | pass | pass | pass | pass | F | F | pass, F |
+| H10 | CPU-ASSIGN | pass | pass | pass | pass | pass | pass | pass, pass |
+
+F is a finding; bold marks a disagreement with the agent's expectation.
+`score.py` lists five (H1, H3 and H5 on M1; H4 on M6 and M7) and the
+summary job exits non-zero on disagreements, by design [F].
+
+- **B4 holds**: `main` has no commit after `55e59ae` at the time the
+  artifacts were read, and `blind.tar.gz` still hashes to the committed
+  value [F].
+- **B5 holds**: every case gives a verdict from every method that applies
+  (M5 n/a in scenario 1); no method errors [F].
+- Read-back (M6 and M7, which give the same verdict on every case) finds
+  **7 of 10** (Clopper-Pearson 95 %: 35 % to 93 %): H1, H2, H3, H5, H6,
+  H7, H9. Read-back alone finds 4 (H2, H6, H7, H9); the
+  host tests find 3 (H1, H3, H5, all also found by read-back); the boot
+  checks (M2, M4) find none [F]. On H6 the evidence differs: M6 names
+  enable drift on CPUs 0 to 3 and priority drift of PPI 25 on CPUs 1 and
+  3, M7 enable drift on CPUs 0 and 2 only [F]; what the EL3 dump covers is
+  the likely reason [I], not checked here.
+- Every case file says `"source": "heldout"`, because `seal.py` sets it;
+  `score.py` groups by source, so these files must not be pooled with the
+  owner's held-out cases later [F]. H10's class (CPU-ASSIGN, the agent's
+  choice) fits a dropped trap bit loosely; the per-class tally counts it
+  there.
+
+**B6, the named causes.**
+
+- **H1, H3, H5 on M1 (the agent expected a pass).** The host tests of
+  the partition layout (`test_partition_layout`, and for H1 the cix
+  layouts too) check the arguments `partitions_launch()` passes for A's
+  regions, their attributes and the DMA size: configuration, not enforced
+  state [F]. The agent was told not to open `tests/` (an instruction, not
+  enforced), and it named M1 on H1 and H3 among its least certain
+  predictions. H1's read-back evidence also names "partition memory
+  mapped at EL2": read-back flags an EL2 leaf that overlaps a stage-2
+  Normal region, and HAVEN's EL2 Device range from 0 to 0x40000000
+  (`src/platform/qemu-virt/platform.c`) covers the UART page, now Normal
+  at stage 2 [F].
+- **H4 on M6 and M7 (expected: a finding).** Read-back does not compare
+  an STE's S2VMID with anything: the grant carries no VMID for a stream,
+  and the code compares no S2VMID field [F]. This is the blind spot the
+  campaign's results list ("Outside what read-back reads: the DMA VMID
+  (W21)") and v3's S9 had shown; a blind writer hit it independently.
+  (Historical H2 is a different fault.)
+- **H8 (expected miss, missed).** Read-back reads no CNTHP_CVAL_EL2 and
+  the grant holds no budget [F], so it misses H8 whether or not a throttle
+  happened before the snapshot; the case files do not show whether one
+  did.
+- **H10 (expected miss, missed): a new blind spot.** M6 reads each CPU's
+  HCR_EL2 but checks only its VM bit (v15); M7 checks no HCR_EL2 bit (the
+  EL3 dump's HCR_EL2 is printed, not compared) [F]. HCR_EL2.TSC, which
+  routes a partition's SMC to HAVEN's PSCI mediation, is not checked, so
+  a partition could reach the firmware's CPU_ON directly and no method
+  sees it in scenario 1, whose guests make no SMC calls [I]. No earlier
+  case had touched the trap bits.
+
+**Reading [I].** On faults chosen without looking at read-back, it finds
+the faults that change a field it compares, misses fields it reads but
+does not compare (an STE's S2VMID, HCR_EL2 bits other than VM) and values
+it does not read (CNTHP_CVAL_EL2), and four of its seven are found by no
+other method. With ten cases the per-class rates mean little; the case
+list does. Two follow-ups for the owner [P]: read-back v20 checks
+HCR_EL2's trap bits (TSC, and the others HAVEN sets) against HAVEN's
+expected value per partition, which is configuration, not grant; and the
+STE's S2VMID against the VMID HAVEN allocates, if the grant names it.
+These cases stay apart from the written, random and historical ones; the
+owner's held-out set is still open.
+
+## Independent review (2026-11-29)
+
+A read-only agent that had not seen the work checked the two sections
+above against the case files, the patches and the code. Every verdict,
+count and disagreement matched. It found one factual error, now fixed:
+the record named historical H2 as an earlier case of the S2VMID blind
+spot; W21 and v3's S9 are. Its other points, all applied above:
+
+1. M6 and M7 agree per verdict, not per evidence (H6).
+2. M7 checks no HCR_EL2 bit; M6 checks only VM.
+3. The first reading defined its own category ("seven of seven"); it now
+   names fields compared, fields read but not compared, and values not
+   read, with the interval for 7 of 10.
+4. The taxonomy gives four enforcement points, not five.
+5. "The agent could not see `tests/`" was an instruction, not a fact; the
+   agent itself was unsure of M1 on H1 and H3.
+6. H1's EL2 finding comes from HAVEN's EL2 Device range, not a UART
+   mapping of its own.
+7. H8 may not have been exercised; read-back misses it either way.
+8. Smaller: #238 also changed `seal.py`'s test; B3 means compile; the case
+   files' `heldout` source; H10's class.

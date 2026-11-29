@@ -1,0 +1,11 @@
+--- a/src/core/dma/smmu.c
++++ b/src/core/dma/smmu.c
+@@ -248,7 +248,7 @@
+ 							 (uint32_t)access, vmid,
+ 							 &vttbr);
+ 		if (rc == HV_OK) {
+-			rc = smmu_v3_set_ste_partition(streamid, vttbr, vmid);
++			rc = smmu_v3_set_ste_partition(streamid, vttbr, smmu_state.streamid_to_partition[streamid]);
+ 		}
+ 		if (rc != HV_OK) {
+ 			(void)smmu_v3_set_ste_abort(streamid);

@@ -1,0 +1,11 @@
+--- a/arch/arm64/include/asm/sysregs.h
++++ b/arch/arm64/include/asm/sysregs.h
+@@ -100,7 +100,7 @@
+ 
+ /* Haven default HCR_EL2: VM=1, RW=1, IMO=1, FMO=1, AMO=1, TSC=1 */
+ #define HCR_HAVEN_DEFAULT \
+-	(HCR_VM | HCR_RW | HCR_IMO | HCR_FMO | HCR_AMO | HCR_TSC)
++	(HCR_VM | HCR_RW | HCR_IMO | HCR_FMO | HCR_AMO)
+ 
+ /* VTCR_EL2 - Virtualization Translation Control Register */
+ #define VTCR_T0SZ(x) ((x) & 0x3f) /* IPA size: T0SZ=25 → 39-bit */

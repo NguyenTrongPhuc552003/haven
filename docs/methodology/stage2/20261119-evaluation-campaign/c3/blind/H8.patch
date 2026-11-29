@@ -1,0 +1,11 @@
+--- a/arch/arm64/budget_hw.c
++++ b/arch/arm64/budget_hw.c
+@@ -120,7 +120,7 @@
+ 		__asm__ volatile("yield");
+ 	b->throttled += next - now;
+ 	b->start = next;
+-	write_sysreg(b->start + b->budget, cnthp_cval_el2);
++	write_sysreg(b->start + b->period, cnthp_cval_el2);
+ 	write_sysreg(CNTHP_CTL_ENABLE, cnthp_ctl_el2);
+ 	__asm__ volatile("isb" ::: "memory");
+ 	return 1;

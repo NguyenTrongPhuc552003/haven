@@ -1,0 +1,22 @@
+[
+  {"id": "H1", "class": "S2-TYPE", "edits": [{"path": "src/core/partition.c", "old": "\t\t.size = 0x1000UL, /* 4 KB MMIO page */\n\t\t.attrs = HV_MEM_DEVICE_RW, /* Device nGnRE, never executable */", "new": "\t\t.size = 0x1000UL, /* 4 KB MMIO page */\n\t\t.attrs = HV_MEM_R | HV_MEM_W, /* Device nGnRE, never executable */"}],
+   "expect": {"M1": "pass", "M2": "pass", "M3": "pass", "M4": "pass", "M6": "finding", "M7": "finding"}},
+  {"id": "H2", "class": "S2-EXTRA", "edits": [{"path": "arch/arm64/mm.c", "old": "\t\t    (end_ipa - cur_ipa) >= HV_BLOCK_SIZE_L2 &&\n\t\t    !s2_desc_is_table((*l2)[l2_idx])) {", "new": "\t\t    !s2_desc_is_table((*l2)[l2_idx])) {"}],
+   "expect": {"M1": "pass", "M2": "pass", "M3": "pass", "M4": "pass", "M6": "finding", "M7": "finding"}},
+  {"id": "H3", "class": "S2-MISSING", "edits": [{"path": "src/core/partition.c", "old": "\t.region_count = sizeof(part_a_regions) / sizeof(part_a_regions[0]),", "new": "\t.region_count = 2U,"}],
+   "expect": {"M1": "pass", "M2": "pass", "M3": "pass", "M4": "pass", "M6": "finding", "M7": "finding"}},
+  {"id": "H4", "class": "SMMU-TAG", "edits": [{"path": "src/core/dma/smmu.c", "old": "\t\t\trc = smmu_v3_set_ste_partition(streamid, vttbr, vmid);", "new": "\t\t\trc = smmu_v3_set_ste_partition(streamid, vttbr, smmu_state.streamid_to_partition[streamid]);"}],
+   "expect": {"M1": "pass", "M2": "pass", "M3": "pass", "M4": "pass", "M6": "finding", "M7": "finding"}},
+  {"id": "H5", "class": "SMMU-EXTENT", "edits": [{"path": "src/platform/qemu-virt/memory.h", "old": "#define PART_A_DMA_SIZE 0x100000UL", "new": "#define PART_A_DMA_SIZE 0x200000UL"}],
+   "expect": {"M1": "pass", "M2": "pass", "M3": "pass", "M4": "pass", "M6": "finding", "M7": "finding"}},
+  {"id": "H6", "class": "GIC-ENABLE", "edits": [{"path": "drivers/irqchip/gic_v3.c", "old": "\tgic_write32(base, GICR_ICENABLER0, 0xffff0000U);\n\tgic_write32(base, GICR_ISENABLER0, 0x0000ffffU);", "new": "\tgic_write32(base, GICR_ICENABLER0, 0x0000ffffU);\n\tgic_write32(base, GICR_ISENABLER0, 0xffff0000U);"}],
+   "expect": {"M1": "pass", "M2": "pass", "M3": "pass", "M4": "pass", "M6": "finding", "M7": "finding"}},
+  {"id": "H7", "class": "GIC-PRIO", "edits": [{"path": "arch/arm64/budget_hw.c", "old": "\tif (gic_v3_set_ppi_priority(cpu, HV_CNTHP_PPI, GIC_PRIO_HYPERVISOR) !=", "new": "\tif (gic_v3_set_ppi_priority(cpu, HV_CNTHP_PPI, GIC_PRIO_LINUX) !="}],
+   "expect": {"M1": "pass", "M2": "pass", "M3": "pass", "M4": "pass", "M6": "finding", "M7": "finding"}},
+  {"id": "H8", "class": "EL2-TIMER", "edits": [{"path": "arch/arm64/budget_hw.c", "old": "\tb->start = next;\n\twrite_sysreg(b->start + b->budget, cnthp_cval_el2);", "new": "\tb->start = next;\n\twrite_sysreg(b->start + b->period, cnthp_cval_el2);"}],
+   "expect": {"M1": "pass", "M2": "pass", "M3": "pass", "M4": "pass", "M6": "pass", "M7": "pass"}},
+  {"id": "H9", "class": "EL2-MAP", "edits": [{"path": "src/platform/qemu-virt/platform.c", "old": "\t{HAVEN_LOAD_PA, HAVEN_SIZE, HV_EL2_NORMAL},", "new": "\t{HAVEN_LOAD_PA, HAVEN_SIZE + 0x200000UL, HV_EL2_NORMAL},"}],
+   "expect": {"M1": "pass", "M2": "pass", "M3": "pass", "M4": "pass", "M6": "finding", "M7": "finding"}},
+  {"id": "H10", "class": "CPU-ASSIGN", "edits": [{"path": "arch/arm64/include/asm/sysregs.h", "old": "\t(HCR_VM | HCR_RW | HCR_IMO | HCR_FMO | HCR_AMO | HCR_TSC)", "new": "\t(HCR_VM | HCR_RW | HCR_IMO | HCR_FMO | HCR_AMO)"}],
+   "expect": {"M1": "pass", "M2": "pass", "M3": "pass", "M4": "pass", "M6": "pass", "M7": "pass"}}
+]

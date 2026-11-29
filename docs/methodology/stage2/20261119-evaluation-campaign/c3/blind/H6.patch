@@ -1,0 +1,13 @@
+--- a/drivers/irqchip/gic_v3.c
++++ b/drivers/irqchip/gic_v3.c
+@@ -129,8 +129,8 @@
+ 	gic_write32(base, GICR_IGROUPR0, 0xffffffff);
+ 
+ 	/* SGIs enabled by default; PPIs disabled (assigned per partition) */
+-	gic_write32(base, GICR_ICENABLER0, 0xffff0000U);
+-	gic_write32(base, GICR_ISENABLER0, 0x0000ffffU);
++	gic_write32(base, GICR_ICENABLER0, 0x0000ffffU);
++	gic_write32(base, GICR_ISENABLER0, 0xffff0000U);
+ 
+ 	/* Default priority: Linux-level */
+ 	for (uint32_t i = 0; i < 8; i++)
