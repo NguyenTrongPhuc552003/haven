@@ -244,3 +244,69 @@ documents (frames, list registers) or a second stream, which is why
 they were bugs worth fixing and why a QEMU campaign misses them. Two of
 them (H3, H5) are board questions for G3; H2 is a case for scenario 2
 or a two-stream grant.
+
+## Held-out cases written by a blind agent (design, 2026-11-29)
+
+**Status:** design and expectations, 2026-11-29, written before any case is
+sealed or run. The owner delegated the held-out cases ("please help me
+write these held-out cases for the evaluation campaign by your way",
+2026-11-29), after choosing historical faults in their place on
+2026-11-22. Labels as above.
+
+**What this can and cannot give [I].** The design's held-out slot exists
+because read-back's author cannot tune for faults it never saw. Cases
+written by Claude cannot be owner-independent: the same model wrote
+read-back. What a separate writer can give is faults chosen without
+looking at read-back's code, its tests or any earlier case, and fixed
+before they are run. This section calls them **blind cases**, reports them
+apart from the written, random and historical cases, and does not count
+them as the owner's held-out set, which stays open.
+
+**Design [P].**
+
+1. **Writer.** A read-only agent with no conversation history, given only
+   `src/`, `arch/`, `drivers/`, `include/`, `boot/`, the build files and
+   `tools/campaign/taxonomy.json`. It is told not to open `tools/readback/`,
+   `tools/el3-readback/`, the rest of `tools/campaign/`, `docs/`,
+   `.github/`, `scripts/qemu/` or `tests/`, and to write nothing. It is told
+   what each method looks at (one sentence each), not how. It returns ten
+   cases: class, file, why the mistake is realistic, the edit as an exact
+   text replacement, and an expectation per method, written before any run.
+2. **Patches.** The main conversation turns each edit into `H<n>.patch`
+   against `main` mechanically (an export, the replacement, `git diff`) and
+   writes `H<n>.json` with the class and the expectation, in the
+   workspace's `.work/` (never in the repository). An edit whose text does
+   not match the file is recorded as such and not repaired by hand.
+3. **Seal.** `seal.py DIR --build-check --source "campaign step C3, blind
+   cases written by a read-only agent (2026-11-29)"`: the count, the
+   classes, `builds` per case and the hash. A case that does not build is
+   kept and counted apart, as the historical H1 was.
+4. **Freeze.** The hash and count are committed as `c3/BLIND-SHA256`
+   before the run. The owner sets the repository secret from the `.b64`
+   file (step 3 of this record's design: Claude never sets the secret).
+   From that commit until the run's artifacts are read, nothing under
+   `tools/readback/`, `tools/campaign/` or HAVEN's sources changes; the run
+   is on the commit that holds the hash.
+5. **Run and score.** `campaign.yml` with `sealed=.../c3/BLIND-SHA256`
+   (scenario 1, M1 to M4, M6 and M7); `score.py` against the agent's
+   expectations; patches, the agent's reasons and every disagreement go
+   into the results below, the patches' text only after scoring.
+
+**Threats [I].** The writer is the same model family as read-back's
+author and read HAVEN's code; the main conversation sees the patches when
+it writes them (step 2), so its knowledge of them is not blind, which is
+why step 4 freezes the tools first. Ten cases give wide intervals (with 10
+of 10 detected, the lower 95 % bound is 69 %).
+
+**`seal.py --source`.** One option added with this design: `--source TEXT`
+names who wrote the cases in `cases.json` (default unchanged), with a unit
+test, so the archive does not call these cases the owner's.
+
+| Row | Check | Expected |
+| - | - | - |
+| B1 | the agent's answer | ten cases over at least four enforcement points, each with a class from `taxonomy.json` and an expectation for M1 to M4, M6 and M7; at least two expected to be missed by M6 |
+| B2 | step 2 | every edit applies as written; any that does not is listed, not fixed |
+| B3 | `seal.py --build-check` | at least eight of ten build |
+| B4 | the history of `main` between the hash commit and the run | no change under `tools/readback/`, `tools/campaign/` or HAVEN's sources |
+| B5 | the run | every case gives a verdict from every method it applies to; no method errors on a case that builds |
+| B6 | the scored results | every disagreement with the agent's expectations and every miss of M6 has a named cause, recorded before anything changes |
