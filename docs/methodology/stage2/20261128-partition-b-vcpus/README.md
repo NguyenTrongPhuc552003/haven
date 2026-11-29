@@ -61,40 +61,115 @@ A row that does not hold is recorded before anything changes.
 
 ## Results (2026-11-29)
 
-Code at `f06db69` (#241). Mac builds with the workspace's cross toolchain,
-and CI run 46263717264 (every job passed). **[F]** fact from a build, a
-log or a read-back report; **[I]** inference.
+Code at `03dfb35` (#241, after the review below). Mac builds with
+Homebrew's `aarch64-linux-gnu-gcc` 15.2.0; CI run 46265362067 at `03dfb35`
+(GCC 13, every job passed) and the first CI run, 46263717264 at
+`f06db69`. Raw outputs (read-back reports, UART logs, the Mac builds)
+stay in the workspace's `.work/b1/`, not in this repository. **[F]** fact
+from a build, a log or a read-back report; **[I]** inference; **[?]**
+open.
 
 | Row | Result |
 | - | - |
-| P1 | **Does not hold.** The default builds' `haven.bin` differs from `main`'s (`55e59ae`): text 45220 to 45248 bytes (+28) in both qemu-direct and qemu-psci [F]. The loop over B's CPUs and the index lookup are compiled in the default build too [F]; keeping the one-vCPU path byte-identical would need it apart under `#if`, more trusted lines for no change in behaviour [I], so the code stays. Behaviour as before: partition B's check passes on the default qemu-psci build [F]. |
-| P2 | **Holds.** HAVEN logs "CPU 2 ready" and "CPU 3 ready, partition B started (VMID=2)"; both records pass every check (stage 5, at least 8 timer interrupts, no other interrupt, B's read of A's IPA denied on its CPU) on cortex-a72 and max, on the Mac and in CI; throttles on CPUs 2 and 3: 723 and 724 (cortex-a72), 725 and 725 (max) in CI [F]. |
-| P3 | **Holds, for what the run can see.** CI step "Linux in partition A (2 vCPUs), partition B with 2 vCPUs" (`run_linux_b2.py`): Linux brought up 2 CPUs, KDAL printed its demand, A's vCPU 1 started on CPU 1, the partition stopped by PSCI OFF, both of B's CPUs started; no undelivered interrupt, no EL2 fatal error (7 markers) [F]. B's status records are not read in this run (UART only), so "both B records PASS" is not shown here; P2 and P7 show it without Linux [F]. |
-| P4 | **Holds.** A 3 vCPUs with B 2 is refused by the `_Static_assert` on `PART_B_ON_A`; B 3 by the `#error` on the range; A 2 with B 2 builds [F]. |
+| P1 | **Does not hold.** The default builds' `haven.bin` differs from `main`'s (`55e59ae`): text 45220 to 45248 bytes (+28) in qemu-direct and qemu-psci on the Mac [F]; sizes depend on the compiler (CI's GCC 13 gives other figures) and no CI step compares with `main`. Compiled in the default build too: the loop over B's CPUs, the index lookup, and the VMPIDR_EL2 write, so B's guest now reads MPIDR_EL1 = 0x80000000 on CPU 2 [F] where it read the reset value before, which on QEMU is the CPU's MPIDR [I]. Keeping the one-vCPU path byte-identical would need it apart under `#if`, more trusted lines for no change the checks can see [I], so the code stays. Partition B's check passes on the default qemu-psci build and the direct boot check on qemu-direct [F]. |
+| P2 | **Holds.** HAVEN logs "CPU 2 ready" and "CPU 3 ready, partition B started (VMID=2)"; both records pass every check (stage 5, at least 8 timer interrupts, no other interrupt, B's read of A's IPA denied on its CPU) on cortex-a72 and max, on the Mac and in CI [F]. Throttles on CPUs 2 and 3 in run 46263717264: 723 and 724 (cortex-a72), 725 and 725 (max) [F]. The CI step reports throttles without judging them, so a later CI pass re-establishes the records, not the throttling [F]. |
+| P3 | **Partly holds.** The Linux half is shown: CI step "Linux in partition A (2 vCPUs), partition B with 2 vCPUs" (`run_linux_b2.py`): Linux brought up 2 CPUs, KDAL printed its demand, A's vCPU 1 started on CPU 1, the partition stopped by PSCI OFF, both of B's CPUs started; no "not delivered", "EL2 FATAL" or "failed to come online" (7 markers) [F]. The other half, both B records PASS beside Linux, is not observed: this run reads the UART only [F]. P2 and P7 show the records without Linux, a different interrupt load [I]. |
+| P4 | **Holds.** A 3 vCPUs with B 2 is refused by the `_Static_assert` "a CPU would run vCPUs of partitions A and B"; B 3 by the `#error` on the range; A 2 with B 2 builds [F]. The refusal is now a CI step ("Partition A 3 vCPUs with B 2 vCPUs is refused") [F]. |
 | P5 | **Holds**, below. |
 | P6 | **Holds.** The cix-p1 build with B 2 compiles in CI, so `memory.h`'s static checks hold: B's CPUs 8 and 9 come after A's at most 8 and below the 12 CPUs [F]. The layout tests (`test_partition_layout_cix`, `_cix8`) pass on all three hosts; they do not depend on B's vCPU count, which changes no memory region [F]. That 9 is an A720 is still to be read on the board. |
-| P7 | **Holds.** Under TF-A (CI): both records pass on cortex-a72 and max; throttles on CPUs 2 and 3: 716 and 716, 722 and 722 [F]. Each CPU TF-A started took B's PPIs (the timer interrupts arrived), so the per-CPU replay works for the second CPU [I]. |
-| P8 | **Holds.** `tools/scripts/tcb-loc.sh`: 7170 to 7213 SLOC (+43) [F]. |
+| P7 | **Holds.** Under TF-A (CI): both records pass on cortex-a72 and max; throttles on CPUs 2 and 3 in run 46263717264: 716 and 716, 722 and 722 [F]. The timer interrupts reached both vCPUs, so each CPU TF-A started has B's PPIs [I]. |
+| P8 | **Holds.** `tools/scripts/tcb-loc.sh`: 7170 to 7218 SLOC (+48) [F]. The script does not count `src/platform/*/memory.h`, which HAVEN compiles; B1's lines there are left out [F]. |
 
 **P5.** Grant `grant-b2.json` (B on CPUs 2 and 3, PPI 27 on CPU 3 granted
 to B). `readback.py BUILD grant-b2.json OUT --wait 20 --marker "IRQ test
 done" --device virtio-rng-pci,disable-legacy=on,iommu_platform=on`, the
-campaign's M6 flags, on cortex-a72 and max, on the Mac. Builds from
-`acbef88`'s sources (`f06db69` changes only how the VMPIDR_EL2 value is
-written, not the value); each fault is one edit of `partition.c` in a
-scratch copy [F]:
+campaign's M6 flags, on cortex-a72 and max, on the Mac, at `acbef88` and
+again at `03dfb35`; the same findings at both commits, but for one run
+below [F]. Each fault is one
+edit of `partition.c` in a scratch copy [F]:
 
-| Run | Edit | Read-back (both CPU models) |
+| Run | Edit | Read-back (both CPU models, both commits) |
 | - | - | - |
 | baseline | none | matches the grant (exit 0) |
-| F1 | `hv_arch_stage2_enable(index == 1 ? PARTITION_A_ID : PARTITION_B_ID, PARTITION_B_ID)`: vCPU 1 runs A's tables | one finding: "CPU 3: CPU stage-2 drift: granted to partition 2, runs partition 1's stage-2 tables" |
-| F2 | the `vtimer_assign` loop for B removed: no timer route for vCPU 1 | two findings, both "CPU 3 PPI 27: missing interrupt binding": "granted but disabled" and "HAVEN's ownership table holds no owner, granted partition 2" |
+| F1 | `hv_arch_stage2_enable(index == 1 ? PARTITION_A_ID : PARTITION_B_ID, PARTITION_B_ID)`: vCPU 1 runs A's tables | one finding, `("CPU 3", "CPU stage-2 drift", "granted to partition 2, runs partition 1's stage-2 tables")` |
+| F2 | B's loop of per-vCPU timer routes removed: no timer route for vCPU 1 | two findings, `("CPU 3 PPI 27", "missing interrupt binding", "granted but disabled")` and `("CPU 3 PPI 27", "missing interrupt binding", "HAVEN's ownership table holds no owner, granted partition 2")` |
 
-Both faults are found by the rules that exist (v15's CPU stage-2 check,
-v19's binding check), with no new rule, as the design expected [F]. Two
-runs outside these rows, kept for what they show: without any PCI device
-on the QEMU command line, read-back reports A's PCI windows ("A PCI
-config", "A PCI BAR") as missing bindings; with QEMU's default virtio
-devices (not behind the SMMU) it reports them as unenforced DMA masters.
-Both are the run's setup, not B1 [I]; the grant describes the campaign's
-setup, where the baseline matches.
+(Findings as `readback.json` stores them, subject, class, detail.) Both
+faults are found by existing rules (v15's CPU stage-2 check, v19's
+binding check), with no new rule, as the design expected [F].
+
+One F2 run on max at `03dfb35` also reported `("CPU 3 PPI 26", "missing
+interrupt binding", "granted but disabled")`, HAVEN's budget timer: once
+in ten F2 runs (once in five on max), never in ten baseline runs, over
+both commits and both models [F]. Cause open [?]. One reading [I]: a B CPU reports ready before
+it enables its PPIs and starts its budget, so a snapshot just after A's
+marker can catch CPU 3 between the two; B1 starts CPU 3 after CPU 2, which
+widens that window. Not shown.
+
+Outside the rows: without any PCI device on the QEMU command line,
+read-back reports A's PCI windows ("A PCI config", "A PCI BAR") as
+missing bindings; with QEMU's default virtio devices (not behind the
+SMMU) it reports two unenforced DMA masters [F, raw outputs in
+`.work/b1/` only]. Both come from the run's setup, not B1 [I]; the grant
+describes the campaign's setup, where the baseline matches.
+
+## Limitations (B1)
+
+- **A stop on one of B's vCPUs parks that CPU only** [F]. PSCI CPU_OFF,
+  SYSTEM_OFF or SYSTEM_RESET from one B vCPU, or a stage-2 instruction
+  abort, parks that CPU (`el2_exceptions.c`); `hv_partition_vcpus()` has
+  no vCPU set for B, so the other vCPU runs on. B1 has no IPI to stop it.
+  Partitioned real-time work on each core can live with this; a
+  partition-wide stop for B goes with B2 (the parking lot).
+- **One B CPU can start without the other** [F]: if CPU 2 is not ready in
+  time, HAVEN still starts CPU 3, and B runs with vCPU 1 only; the log
+  says which CPUs started.
+- **Guest B's cache maintenance on hardware** [I]: vCPU 1 runs
+  `guest_mmu_enable` while vCPU 0 already runs with caches on; its
+  `dc ivac` over the image covers vCPU 0's live record and state, and it
+  writes the shared `l1[]` with its stage 1 off. QEMU models no caches, so
+  nothing here shows it. On the board vCPU 0's data survives only if DC
+  IVAC at EL1 is performed as clean and invalidate under HCR_EL2.VM, which
+  is to be checked in the Arm ARM; else only vCPU 0 should invalidate. A
+  cix-p1 board item.
+- **Campaign patches** [F]: B1 rewrote the code four case patches change
+  or need as context, so they no longer apply at HEAD: `c2r/R14`,
+  `c2r/R36`, `c2r/R42`, `hist/H4` (B's park condition and start block).
+  With `c2r/R38` and `hist/H3`, which already did not apply on `main`, 6
+  of 101. A rerun at HEAD leaves them out, as v19 did with its three
+  (`../20261128-readback-v19/`); their frozen verdicts stand.
+- Log lines still name CPU 2 for B's PPI and SPI ("PPI 27 on CPU 2",
+  "-> CPU 2 (grant 2)"); they are about vCPU 0's routes, left as they
+  are.
+
+## Independent review (2026-11-29)
+
+A read-only agent that had not seen the work checked the code and the
+first version of this section (at `eba0494`) against the CI log and the
+P5 reports. Every number and quoted text it could check matched, and it
+found no defect in the per-vCPU index, stack or record logic. Its
+findings and what was done:
+
+1. P3 was judged against half its expectation: now "Partly holds".
+2. A stop on one B vCPU parks that CPU only: a limitation above.
+3. 8 more campaign patches no longer applied: the code now keeps
+   `PART_B_CPU` (with `PART_B_CPU_N(i)` beside it), writes VMPIDR_EL2
+   after the park, and leaves A's timer loop as before; 4 apply again,
+   4 are listed above.
+4. Guest cache maintenance on hardware: a limitation above.
+5. P1 did not name the VMPIDR_EL2 write: named.
+6. P5's finding text was a rendering: now as stored.
+7. P1's sizes depend on the compiler: the compiler is named.
+8. The CI step does not judge throttling, and P4 had no CI step: the
+   first said in P2, the second added.
+9. An out-of-range vCPU index shared vCPU 0's stack and record: guest B
+   now parks that vCPU.
+10. Hard-coded values: B's timer helper uses `PART_B_VTIMER_PPI`; a static
+    check that `PART_B_ON_A` covers `PART_B_MAX_VCPUS`; a stale comment
+    fixed; the log lines and the one-CPU start are noted above.
+11. Record hygiene: where the raw outputs are, the PCI runs tagged, and
+    what `tcb-loc.sh` leaves out.
+
+It could not check the Mac-only figures (P1's sizes, P4's messages, P8's
+totals), the P5 runs' commit and command (the reports record neither),
+or the two PCI runs (no evidence file).
