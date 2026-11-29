@@ -486,9 +486,9 @@ partition_b_secondary_cpu_init(uint64_t cpu_id)
 
 	hv_arch_stage2_enable(PARTITION_B_ID, PARTITION_B_ID);
 	/* The guest finds its vCPU index in MPIDR_EL1.Aff0 (bit 31 is RES1). */
-	__asm__ volatile("msr vmpidr_el2, %0"
-			 :
-			 : "r"((hv_u64)(index < 0 ? 0 : index) | (1ULL << 31)));
+	const hv_u64 vmpidr = (index > 0 ? (hv_u64)(hv_u32)index : 0ULL) |
+			      0x80000000ULL;
+	__asm__ volatile("msr vmpidr_el2, %0" : : "r"(vmpidr));
 	hv_arch_set_cpu_partition(hv_arch_cpu_id(), PARTITION_B_ID);
 
 	/* FINDINGS B3: enter B only on the primary's go; a CPU that is not
