@@ -72,53 +72,125 @@ written down before anything else.
 
 ## Results (2026-12-01)
 
-Probe at `1ea4ee5` (branch `probe/ppi26`, main at `4cd7039` plus
-`probe.py` and the probe workflow; HAVEN and read-back v19 unchanged).
-`probe.py` and `probe-workflow.yml` here are that script and that workflow. **[F]** fact from the runs, **[I]**
-inference. Each run's findings and budget values are in `runs-ci.jsonl`
-and `runs-mac.jsonl`.
+Probe at `1ea4ee5` (branch `probe/ppi26`: main at `4cd7039` plus the
+probe script and workflow; HAVEN and read-back v19 unchanged).
+`probe.py` and `probe-workflow.yml` here are that script and that
+workflow. **[F]** fact from the runs or the code, **[I]** inference.
+Each run's findings and budget values are in `runs-ci.jsonl` and
+`runs-mac.jsonl`; nothing else from the runs is kept here.
 
 - **CI** (the design): run 46471613109, four jobs in `debian:trixie`,
-  QEMU 10.0.13, 25 runs each.
+  QEMU 10.0.13 and Debian's cross GCC; 25 runs each. Kept 14 days: the
+  jsonl and read-back's output, not the UART logs or images.
 - **Mac** (not in the design, added because the one sighting was on the
-  Mac): the same script and commit, QEMU 11.1.3, 25 runs per cell.
+  Mac): the same script and commit on an Apple M4 Pro, QEMU 11.1.3,
+  Homebrew's `aarch64-linux-gnu-gcc` 15.2.0; `haven.elf` SHA-256 begins
+  `7ce6c4c4` (b2) and `a3007ac1` (f2). UART logs kept in the workspace,
+  not here.
 
-Every run was read at the marker, none at the time limit [F].
+Every run was read at the marker, none at the time limit [F]; read-back
+polls for the marker, so "at the marker" means within one poll after it.
 
-| Cell | CI: runs with the finding | Mac: runs with the finding |
+**When the snapshots came [F].** CPU 2's throttle count when the
+snapshot was taken is a rough clock since B's budget start (one per
+10 ms period, if B spends its whole budget each period [I]):
+
+| Cell | CPU 2 throttles, Mac | CPU 2 throttles, CI | CI runs with 3 or fewer |
+| - | - | - | - |
+| b2, cortex-a72 | 2 to 3 | 20 to 24 | 0 of 25 |
+| b2, max | 2 to 3 | 1 to 21 | 4 of 25 |
+| f2, cortex-a72 | 2 to 3 | 1 to 22 | 16 of 25 |
+| f2, max | 2 to 3 | 1 to 21 | 5 of 25 |
+
+So most CI snapshots came about 200 ms after B's start, every Mac
+snapshot within about 30 ms [I]. Only 25 CI runs are comparable with the
+Mac's 100.
+
+**The finding [F].**
+
+| Cell | CI | Mac |
 | - | - | - |
-| b2, cortex-a72 | 0 of 25 | 1 of 25 (run 4) |
-| b2, max | 0 of 25 | 0 of 25 |
-| f2, cortex-a72 | 0 of 25 | 1 of 25 (run 0) |
-| f2, max | 0 of 25 | 1 of 25 (run 23) |
-| all | **0 of 100** (95 %: 0 % to 3.6 %) | **3 of 100** (95 %: 0.6 % to 8.5 %) |
+| b2, cortex-a72 | 0 of 25 (95 %: 0 % to 13.7 %) | 1 of 25, run 4 (0.1 % to 20.4 %) |
+| b2, max | 0 of 25 (0 % to 13.7 %) | 0 of 25 (0 % to 13.7 %) |
+| f2, cortex-a72 | 0 of 25 (0 % to 13.7 %) | 1 of 25, run 0 (0.1 % to 20.4 %) |
+| f2, max | 0 of 25 (0 % to 13.7 %) | 1 of 25, run 23 (0.1 % to 20.4 %) |
+| all | 0 of 100 (0 % to 3.6 %); 0 of the 25 comparable runs | 3 of 100 (0.6 % to 8.5 %) |
+
+Each Mac finding is `("CPU 3 PPI 26", "missing interrupt binding",
+"granted but disabled")`.
 
 | Row | Result |
 | - | - |
-| W1 | **Holds** (a report row). In CI 0 of 100; on the Mac 3 of 100, each `("CPU 3 PPI 26", "missing interrupt binding", "granted but disabled")` [F]. The rate depends on the host or the QEMU version [I]; this probe cannot tell which. |
-| W2 | **Holds where it could be tested.** On the Mac, in each of the three runs with the finding, `hv_cpu_budget[3]` had `active` = 0 and `throttles` = 0 in the snapshot, while CPU 2's was active (2 or 3 throttles); in the 97 runs without it, both CPUs were active [F]. In CI no run had the finding, and all 100 had both CPUs active: consistent, but no test of the prediction [F]. No run went against it. |
+| W1 | **Reported** (above). The two set-ups may differ in rate, but 0 of 100 against 3 of 100 does not exclude chance (Fisher, two-sided, p about 0.25), and they differ in host, QEMU, compiler and, above all, in when the snapshot came. |
+| W2 | **Holds where it could be tested.** On the Mac, in each of the three runs with the finding, `hv_cpu_budget[3]` had `active` = 0 and `throttles` = 0 while CPU 2's was active (3, 2 and 3 throttles), and the UART has "CPU 3 ready, partition B started": the snapshot fell after CPU 3's ready report and before its PPI 26 enable. In the other 97 Mac runs and all 100 CI runs both CPUs were active, so the second clause held 197 times; the first clause was never tested in CI [F]. No run went against it. |
 | W3 | **Holds.** The finding came in the plain two-vCPU build (b2, 1 of 50 on the Mac) as well as with F2 (2 of 50); F2 is not needed [F]. |
-| W4 | **Partly.** CPU 2 never had the finding in 200 runs (95 %: 0 % to 1.8 %), so "rarer than on CPU 3" holds; "possible" is not shown [F]. |
+| W4 | **Partly.** CPU 2 never had the finding in 200 runs (0 % to 1.8 %) against CPU 3's 3: seen less often, not shown to be rarer (Fisher p about 0.25). "Possible" is not shown. The code makes it expected to be much rarer: on CPU 2 the window would have to outlast CPU 3's whole start-up and A's path to the marker [I]. |
 
-**Reading.** The finding is a snapshot taken while CPU 3 was still
-between its ready report and its budget start [I, supported by W2]. CPU
-3 had not entered partition B then: `hv_arch_start_partition` comes after
-`hv_arch_budget_start` [F]. So no B code ran without its budget; read-back
-reported a state HAVEN was still building, a false finding for isolation
-[I].
+**Reading [I].** The finding is a snapshot taken while CPU 3 was between
+its ready report and its budget start. In the three runs CPU 2 had its
+usual 2 or 3 throttles, so CPU 3 spent tens of milliseconds on a few
+register writes: the host scheduling QEMU's vCPU thread, not HAVEN's
+code path. CPU 3 had not entered B: `hv_arch_start_partition` comes after
+`hv_arch_budget_start` in `partition_b_secondary_cpu_init` [F]. That no B
+code ran without its budget also needs `hv_arch_budget_start` to have
+succeeded, and `partition.c` ignores its return value [F]. Its failure
+conditions are static (the GIC set up, a redistributor for the CPU, budget
+below period) and would fail every run, while CPU 3's budget was active
+in the other 197 runs; so a failed start is ruled out by inference, and
+with it, no isolation was lost. The ignored return value is a weakness of
+its own (a CPU whose budget fails to start enters B unenforced) [F].
+
+**Not tested:** partition A's secondary vCPUs. The probe's build has A on
+one vCPU, and `partition.c`'s A secondary path has the same order (ready,
+then PPIs and budget); it needs a Linux multi-vCPU build.
 
 **Next [P], for the owner to choose** (the design's two fixes):
 
-- **HAVEN:** a CPU reports ready after its PPIs and budget are set up, so
-  "CPU n ready, partition B started" means enforced. This touches the
-  start handshake (B3) for A's secondary vCPUs and B's CPUs, and the
-  path where the primary gives up: a CPU that set up its budget and is
-  then told to park must also stop its budget.
-- **Read-back:** before the snapshot, wait until every granted CPU's
-  `hv_cpu_budget[c].active` is 1, with a time limit, and report a CPU
-  still inactive at the limit. No change to HAVEN.
+- **HAVEN:** a CPU reports ready after its PPIs and budget are set up, and
+  a failed budget start parks the CPU instead of entering the partition.
+  "CPU n ready" then means enforced. This changes the start handshake
+  (B3) for A's secondary vCPUs and B's CPUs, and the path where the
+  primary gives up: a CPU that set up its budget and is then told to park
+  must stop its budget.
+- **Read-back:** before the snapshot, wait until every granted, running
+  CPU's `hv_cpu_budget[c].active` is 1, with a time limit, and report a
+  CPU still inactive at the limit. CPUs waiting for the guest's CPU_ON
+  (v12) are left out. It needs a live monitor, so the EL3 and dump paths
+  can still catch the window; it reads `struct cpu_budget`, which then
+  needs a size check like `ste_vmid`'s; and HAVEN's "ready" line stays
+  early.
 
-Recommended: read-back [I]. The window does not weaken isolation, so
-changing HAVEN's trusted start path is not justified by this
-observation; and read-back's snapshot should describe enforcement that
-has been set up, which is a question for read-back's trigger.
+Recommended [I]: the HAVEN change, narrowed. The ignored budget-start
+result is a real gap, a CPU entering a partition with no budget, and
+reporting ready only after enforcement is set up fixes it and the window
+together, for every observer, the board's EL3 path included. The
+read-back wait would only hide the window from one method. This reverses
+the first version of this record, which recommended read-back before
+the review's point about the ignored return value.
+
+## Independent review (2026-12-01)
+
+A read-only agent that had not seen the work checked the first version of
+the section above against the two jsonl files and the code. Every count,
+run index, interval and throttle value matched, and `probe.py` decodes
+`struct cpu_budget` as `budget_hw.c` lays it out. Its points, all applied
+above:
+
+1. "CPU 3 had not entered B" was tagged as fact; it also needs the budget
+   start to have succeeded, and `partition.c` ignores that result: now
+   argued as inference, and the ignored result named as a gap of its own
+   (which changed the recommendation).
+2. W4's "rarer" and W1's "depends on the host" were stronger than 0 and 3
+   of 200 or 100 allow (Fisher p about 0.25): softened.
+3. CI and Mac snapshots came at different times after B's start (CPU 2's
+   throttles): the table above; only 25 CI runs compare with the Mac's.
+4. The ready report was inferred: the three UART logs now cite it.
+5. The window's length points to host scheduling; partition A's
+   secondary vCPUs were not tested; the read-back fix's caveats (waiting
+   CPUs, the EL3 path, the struct layout, HAVEN's early "ready"); W2's
+   second clause did hold in CI; per-cell intervals; the Mac set-up
+   (compiler, `haven.elf` hashes).
+
+It could not check the CI run itself (only the jsonl) or anything from
+the Mac beyond the jsonl.
+
