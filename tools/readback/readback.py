@@ -21,7 +21,8 @@ Changes in v20 (2026-12-01, blind cases H10 and H4, campaign W21): every
 granted, running CPU's HCR_EL2 must have IMO, FMO, AMO and TSC set, a fixed
 isolation policy of read-back's own ("CPU trap drift"; M7 checks the CPU
 BL31's timer interrupted). Each stage-2 stream-table entry's S2VMID must be
-the VMID HAVEN records for the stream (smmu.ste_vmid, "DMA VMID drift"),
+the VMID HAVEN records for the stream (smmu.ste_vmid, found through the
+pointer hv_smmu_ste_vmid; "DMA VMID drift"),
 no granted CPU's VMID, and not shared by two stage-2 tables ("DMA VMID
 shared") (docs/methodology/stage2/20261201-readback-v20/).
 
@@ -1344,7 +1345,6 @@ def compare_cpu_stage2(regs, roots, expected, waiting=()):
 # isolation policy of read-back's own (docs/methodology/stage2/
 # 20261201-readback-v20/README.md), not HAVEN's HCR_HAVEN_DEFAULT.
 HCR_TRAPS = (("IMO", 4), ("FMO", 3), ("AMO", 5), ("TSC", 19))
-SMMU_STE_VMID_OFFSET = 22540  # offsetof(smmu, ste_vmid), asserted in drivers/iommu/smmu_v3.c
 SMMU_MAX_STREAMS = 256  # smmu_v3.c
 
 
@@ -1382,13 +1382,13 @@ def compare_cpu_traps(regs, expected, waiting=()):
 
 
 def read_ste_vmids(mem, nm, elf):
-    """v20: HAVEN's VMID for each stream (smmu.ste_vmid, 0 = none), or None
-    for an image without the symbol."""
+    """v20: HAVEN's VMID for each stream (smmu.ste_vmid, 0 = none), found
+    through the pointer hv_smmu_ste_vmid, or None for an image without it."""
     try:
-        base = symbol(nm, elf, "smmu")
+        ptr = symbol(nm, elf, "hv_smmu_ste_vmid")
     except SystemExit:
         return None
-    return list(struct.unpack_from(f"<{SMMU_MAX_STREAMS}H", mem, base + SMMU_STE_VMID_OFFSET - IMG_PA))
+    return list(struct.unpack_from(f"<{SMMU_MAX_STREAMS}H", mem, rd64(mem, ptr) - IMG_PA))
 
 
 def cpu_vmids(regs, expected, waiting=()):

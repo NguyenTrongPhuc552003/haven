@@ -113,5 +113,28 @@ class DmaVmids(unittest.TestCase):
         self.assertEqual(readback.cpu_vmids(r, GRANT, waiting={2}), {0: 1})
 
 
+class ReadSteVmids(unittest.TestCase):
+    def setUp(self):
+        self.saved = readback.symbol
+
+    def tearDown(self):
+        readback.symbol = self.saved
+
+    def test_through_the_pointer(self):
+        base = readback.IMG_PA
+        mem = bytearray(0x3000)
+        struct.pack_into("<Q", mem, 0x100, base + 0x2000)  # hv_smmu_ste_vmid -> the array
+        struct.pack_into("<H", mem, 0x2000 + 2 * 8, 0xC0)  # stream 8
+        readback.symbol = lambda nm, elf, name: base + 0x100
+        v = readback.read_ste_vmids(bytes(mem), None, "haven.elf")
+        self.assertEqual((len(v), v[8], v[7]), (readback.SMMU_MAX_STREAMS, 0xC0, 0))
+
+    def test_no_symbol(self):
+        def missing(nm, elf, name):
+            raise SystemExit("not found")
+        readback.symbol = missing
+        self.assertIsNone(readback.read_ste_vmids(b"", None, "haven.elf"))
+
+
 if __name__ == "__main__":
     unittest.main()
