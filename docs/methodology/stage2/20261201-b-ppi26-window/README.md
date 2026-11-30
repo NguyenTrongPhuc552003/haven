@@ -1,7 +1,7 @@
 # PPI 26 seen disabled on one of B's CPUs (design)
 
 **Status:** design and expectations, 2026-12-01, before any probe or
-code. Owner-approved ("Approve", 2026-11-30).
+code. Owner-approved ("Approve", 2026-11-30). Results: 2026-12-01, below.
 
 ## The observation [F]
 
@@ -69,3 +69,56 @@ If W2 holds, one of two fixes, chosen in a design of its own:
 
 If W2 does not hold, the cause is open again and a new reading is
 written down before anything else.
+
+## Results (2026-12-01)
+
+Probe at `1ea4ee5` (branch `probe/ppi26`, main at `4cd7039` plus
+`probe.py` and the probe workflow; HAVEN and read-back v19 unchanged).
+`probe.py` and `probe-workflow.yml` here are that script and that workflow. **[F]** fact from the runs, **[I]**
+inference. Each run's findings and budget values are in `runs-ci.jsonl`
+and `runs-mac.jsonl`.
+
+- **CI** (the design): run 46471613109, four jobs in `debian:trixie`,
+  QEMU 10.0.13, 25 runs each.
+- **Mac** (not in the design, added because the one sighting was on the
+  Mac): the same script and commit, QEMU 11.1.3, 25 runs per cell.
+
+Every run was read at the marker, none at the time limit [F].
+
+| Cell | CI: runs with the finding | Mac: runs with the finding |
+| - | - | - |
+| b2, cortex-a72 | 0 of 25 | 1 of 25 (run 4) |
+| b2, max | 0 of 25 | 0 of 25 |
+| f2, cortex-a72 | 0 of 25 | 1 of 25 (run 0) |
+| f2, max | 0 of 25 | 1 of 25 (run 23) |
+| all | **0 of 100** (95 %: 0 % to 3.6 %) | **3 of 100** (95 %: 0.6 % to 8.5 %) |
+
+| Row | Result |
+| - | - |
+| W1 | **Holds** (a report row). In CI 0 of 100; on the Mac 3 of 100, each `("CPU 3 PPI 26", "missing interrupt binding", "granted but disabled")` [F]. The rate depends on the host or the QEMU version [I]; this probe cannot tell which. |
+| W2 | **Holds where it could be tested.** On the Mac, in each of the three runs with the finding, `hv_cpu_budget[3]` had `active` = 0 and `throttles` = 0 in the snapshot, while CPU 2's was active (2 or 3 throttles); in the 97 runs without it, both CPUs were active [F]. In CI no run had the finding, and all 100 had both CPUs active: consistent, but no test of the prediction [F]. No run went against it. |
+| W3 | **Holds.** The finding came in the plain two-vCPU build (b2, 1 of 50 on the Mac) as well as with F2 (2 of 50); F2 is not needed [F]. |
+| W4 | **Partly.** CPU 2 never had the finding in 200 runs (95 %: 0 % to 1.8 %), so "rarer than on CPU 3" holds; "possible" is not shown [F]. |
+
+**Reading.** The finding is a snapshot taken while CPU 3 was still
+between its ready report and its budget start [I, supported by W2]. CPU
+3 had not entered partition B then: `hv_arch_start_partition` comes after
+`hv_arch_budget_start` [F]. So no B code ran without its budget; read-back
+reported a state HAVEN was still building, a false finding for isolation
+[I].
+
+**Next [P], for the owner to choose** (the design's two fixes):
+
+- **HAVEN:** a CPU reports ready after its PPIs and budget are set up, so
+  "CPU n ready, partition B started" means enforced. This touches the
+  start handshake (B3) for A's secondary vCPUs and B's CPUs, and the
+  path where the primary gives up: a CPU that set up its budget and is
+  then told to park must also stop its budget.
+- **Read-back:** before the snapshot, wait until every granted CPU's
+  `hv_cpu_budget[c].active` is 1, with a time limit, and report a CPU
+  still inactive at the limit. No change to HAVEN.
+
+Recommended: read-back [I]. The window does not weaken isolation, so
+changing HAVEN's trusted start path is not justified by this
+observation; and read-back's snapshot should describe enforcement that
+has been set up, which is a question for read-back's trigger.
