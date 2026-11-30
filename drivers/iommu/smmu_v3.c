@@ -80,6 +80,11 @@ static struct {
 	int initialized;
 } smmu;
 
+/* Read-back v20 reads ste_vmid at this offset (tools/readback/readback.py,
+ * SMMU_STE_VMID_OFFSET). */
+_Static_assert(__builtin_offsetof(__typeof__(smmu), ste_vmid) == 22540,
+	       "readback.py's SMMU_STE_VMID_OFFSET");
+
 /* -----------------------------------------------------------------------
  * STE construction helpers
  * ----------------------------------------------------------------------- */

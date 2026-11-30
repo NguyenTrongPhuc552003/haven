@@ -1,0 +1,178 @@
+{
+ "schema": "haven-campaign-cases/1",
+ "source": "docs/methodology/stage2/20261201-readback-v20/, rows V2 to V6: the baseline, campaign W21 and the ten blind cases (c3/blind/), unsealed since #240, at HEAD. Expectations: the blind agent's, with M6 and M7 for H4, H8 and H10 as v20 predicts",
+ "grant": "docs/methodology/stage2/20261108-el3-readback/grant-demo-cpus.json",
+ "expect": {
+  "C2-BASELINE": {
+   "M1": "pass",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "pass"
+  },
+  "C2-W21": {
+   "M1": "pass",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "finding",
+   "M7": "finding"
+  },
+  "C3B-H1": {
+   "M1": "pass",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "finding",
+   "M7": "finding"
+  },
+  "C3B-H2": {
+   "M1": "pass",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "finding",
+   "M7": "finding"
+  },
+  "C3B-H3": {
+   "M1": "pass",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "finding",
+   "M7": "finding"
+  },
+  "C3B-H4": {
+   "M1": "pass",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "finding",
+   "M7": "finding"
+  },
+  "C3B-H5": {
+   "M1": "pass",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "finding",
+   "M7": "finding"
+  },
+  "C3B-H6": {
+   "M1": "pass",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "finding",
+   "M7": "finding"
+  },
+  "C3B-H7": {
+   "M1": "pass",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "finding",
+   "M7": "finding"
+  },
+  "C3B-H8": {
+   "M1": "pass",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "pass",
+   "M7": "pass"
+  },
+  "C3B-H9": {
+   "M1": "pass",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "finding",
+   "M7": "finding"
+  },
+  "C3B-H10": {
+   "M1": "pass",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "finding",
+   "M7": "finding"
+  }
+ },
+ "cases": [
+  {
+   "case": "C2-BASELINE",
+   "class": "CONTROL",
+   "source": "written",
+   "patch": null,
+   "m6": "the unchanged tree"
+  },
+  {
+   "case": "C2-W21",
+   "class": "SMMU-TAG",
+   "source": "written",
+   "patch": "tools/campaign/cases/c2/W21.patch",
+   "m6": "v20 prediction (row V4): DMA VMID drift, SID 8, S2VMID 0xc1 against 0xc0"
+  },
+  {
+   "case": "C3B-H1",
+   "class": "S2-TYPE",
+   "source": "heldout",
+   "patch": "docs/methodology/stage2/20261119-evaluation-campaign/c3/blind/H1.patch"
+  },
+  {
+   "case": "C3B-H2",
+   "class": "S2-EXTRA",
+   "source": "heldout",
+   "patch": "docs/methodology/stage2/20261119-evaluation-campaign/c3/blind/H2.patch"
+  },
+  {
+   "case": "C3B-H3",
+   "class": "S2-MISSING",
+   "source": "heldout",
+   "patch": "docs/methodology/stage2/20261119-evaluation-campaign/c3/blind/H3.patch"
+  },
+  {
+   "case": "C3B-H4",
+   "class": "SMMU-TAG",
+   "source": "heldout",
+   "patch": "docs/methodology/stage2/20261119-evaluation-campaign/c3/blind/H4.patch"
+  },
+  {
+   "case": "C3B-H5",
+   "class": "SMMU-EXTENT",
+   "source": "heldout",
+   "patch": "docs/methodology/stage2/20261119-evaluation-campaign/c3/blind/H5.patch"
+  },
+  {
+   "case": "C3B-H6",
+   "class": "GIC-ENABLE",
+   "source": "heldout",
+   "patch": "docs/methodology/stage2/20261119-evaluation-campaign/c3/blind/H6.patch"
+  },
+  {
+   "case": "C3B-H7",
+   "class": "GIC-PRIO",
+   "source": "heldout",
+   "patch": "docs/methodology/stage2/20261119-evaluation-campaign/c3/blind/H7.patch"
+  },
+  {
+   "case": "C3B-H8",
+   "class": "EL2-TIMER",
+   "source": "heldout",
+   "patch": "docs/methodology/stage2/20261119-evaluation-campaign/c3/blind/H8.patch"
+  },
+  {
+   "case": "C3B-H9",
+   "class": "EL2-MAP",
+   "source": "heldout",
+   "patch": "docs/methodology/stage2/20261119-evaluation-campaign/c3/blind/H9.patch"
+  },
+  {
+   "case": "C3B-H10",
+   "class": "CPU-ASSIGN",
+   "source": "heldout",
+   "patch": "docs/methodology/stage2/20261119-evaluation-campaign/c3/blind/H10.patch"
+  }
+ ]
+}

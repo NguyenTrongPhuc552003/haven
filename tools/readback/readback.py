@@ -17,6 +17,14 @@ HAVEN:
     behind the SMMU comes from QEMU's own device tree, not from HAVEN.
 It compares what it reads with the grant and reports drift.
 
+Changes in v20 (2026-12-01, blind cases H10 and H4, campaign W21): every
+granted, running CPU's HCR_EL2 must have IMO, FMO, AMO and TSC set, a fixed
+isolation policy of read-back's own ("CPU trap drift"; M7 checks the CPU
+BL31's timer interrupted). Each stage-2 stream-table entry's S2VMID must be
+the VMID HAVEN records for the stream (smmu.ste_vmid, "DMA VMID drift"),
+no granted CPU's VMID, and not shared by two stage-2 tables ("DMA VMID
+shared") (docs/methodology/stage2/20261201-readback-v20/).
+
 Changes in v19 (2026-11-28, N3-W1): HAVEN's interrupt ownership table
 (ppi_owner_map, irq_owner_map, irq_target_cpu_map in
 src/core/irq/ownership.c) is read and compared with the grant: a PPI or
@@ -601,7 +609,9 @@ def el3_snapshot(text):
         ("cmdq_prod", 0x98), ("cmdq_cons", 0x9C), ("evtq_prod", 0x100A8), ("evtq_cons", 0x100AC))}
     smmu.update(strtab_base=words[SMMU_BASE + 0x80], cmdq_base=words[SMMU_BASE + 0x90],
                 evtq_base=words[SMMU_BASE + 0xA0])
+    aff = begin[1] & 0xFF00FFFFFF  # Aff3 to Aff0 of the interrupted CPU
     snap = {"image": bytes(image), "smmu": smmu, "gic": g, "pci": [], "qtree": "", "el3_sysregs": sysregs,
+            "el3_cpu": CPU_MPIDR.index(aff) if aff in CPU_MPIDR else None,  # v20
             "trigger": f"EL3 secure timer (counter {begin[0]:#x}, CPU MPIDR {begin[1]:#x}, {end} records)"}
     if smmu["cr0ack"] & 1:
         size = (1 << (smmu["strtab_cfg"] & 0x3F)) * 64
@@ -1329,6 +1339,93 @@ def compare_cpu_stage2(regs, roots, expected, waiting=()):
     return f, rep
 
 
+# ---------------------------------------------------------------- v20
+# Rule T: HCR_EL2 bits every CPU that runs a partition must have set, an
+# isolation policy of read-back's own (docs/methodology/stage2/
+# 20261201-readback-v20/README.md), not HAVEN's HCR_HAVEN_DEFAULT.
+HCR_TRAPS = (("IMO", 4), ("FMO", 3), ("AMO", 5), ("TSC", 19))
+SMMU_STE_VMID_OFFSET = 22540  # offsetof(smmu, ste_vmid), asserted in drivers/iommu/smmu_v3.c
+SMMU_MAX_STREAMS = 256  # smmu_v3.c
+
+
+def el3_cpu_regs(snap):
+    """v20: {cpu: {VTTBR_EL2, HCR_EL2}} for the CPU BL31's timer
+    interrupted (the EL3 dump's registers), or {}."""
+    s, cpu = snap.get("el3_sysregs") or {}, snap.get("el3_cpu")
+    if cpu is None or not s:
+        return {}
+    return {cpu: {k: s[k] for k in CPU_SYSREGS if k in s}}
+
+
+def granted_running(expected, regs, waiting=()):
+    """CPUs of regs granted to a partition and not waiting, with the partition."""
+    granted = {int(c): int(p) for c, p in expected.get("cpus", {}).items()}
+    return {c: granted[c] for c in sorted(regs) if granted.get(c) and c not in waiting}
+
+
+def compare_cpu_traps(regs, expected, waiting=()):
+    """v20 rule T: each granted, running CPU's HCR_EL2 has IMO, FMO, AMO and
+    TSC set (VM is v15's). Returns findings, the report, and an
+    observation when the granted CPUs' values differ (None otherwise)."""
+    f, rep = [], []
+    for c, want in granted_running(expected, regs, waiting).items():
+        if "HCR_EL2" not in regs[c]:
+            continue
+        hcr = regs[c]["HCR_EL2"]
+        clear = [n for n, bit in HCR_TRAPS if not (hcr >> bit) & 1]
+        rep.append({"cpu": c, "granted": want, "hcr": f"{hcr:#x}", "clear": clear})
+        f += [(f"CPU {c}", "CPU trap drift", f"HCR_EL2.{n} clear, granted to partition {want}") for n in clear]
+    note = None
+    if len({x["hcr"] for x in rep}) > 1:
+        note = "granted CPUs' HCR_EL2 differ: " + ", ".join(f"CPU {x['cpu']} {x['hcr']}" for x in rep)
+    return f, rep, note
+
+
+def read_ste_vmids(mem, nm, elf):
+    """v20: HAVEN's VMID for each stream (smmu.ste_vmid, 0 = none), or None
+    for an image without the symbol."""
+    try:
+        base = symbol(nm, elf, "smmu")
+    except SystemExit:
+        return None
+    return list(struct.unpack_from(f"<{SMMU_MAX_STREAMS}H", mem, base + SMMU_STE_VMID_OFFSET - IMG_PA))
+
+
+def cpu_vmids(regs, expected, waiting=()):
+    """v20: {cpu: VMID} from VTTBR_EL2 bits 63:48 of the granted, running CPUs."""
+    return {c: (regs[c]["VTTBR_EL2"] >> 48) & 0xFFFF
+            for c in granted_running(expected, regs, waiting) if "VTTBR_EL2" in regs[c]}
+
+
+def compare_dma_vmids(table, haven, vmids):
+    """v20 rules S1 and S2 over every valid stage-2 or stage-1+2 STE: its
+    S2VMID is the one HAVEN records (S1; skipped when haven is None), is no
+    CPU's VMID, and is not shared by two stage-2 tables (S2)."""
+    f, rep, users = [], [], {}
+    for sid in range(len(table) // 64):
+        w0, _, w2, w3 = struct.unpack_from("<4Q", table, sid * 64)
+        cfg = STE_CONFIG.get((w0 >> 1) & 7) if w0 & 1 else None
+        if cfg not in ("stage-2", "stage-1+2"):
+            continue
+        vmid, ttb = w2 & 0xFFFF, w3 & 0x000FFFFFFFFFFFF0
+        known = None if haven is None else (haven[sid] if sid < len(haven) else 0)
+        rep.append({"sid": sid, "s2vmid": f"{vmid:#x}", "s2ttb": f"{ttb:#x}",
+                    "haven": None if known is None else f"{known:#x}"})
+        if known == 0:
+            f.append((f"SID {sid}", "DMA VMID drift", f"S2VMID {vmid:#x}, HAVEN records none"))
+        elif known is not None and known != vmid:
+            f.append((f"SID {sid}", "DMA VMID drift", f"S2VMID {vmid:#x}, HAVEN invalidates {known:#x}"))
+        f += [(f"SID {sid}", "DMA VMID shared", f"S2VMID {vmid:#x} is CPU {c}'s VMID")
+              for c, v in vmids.items() if v == vmid]
+        users.setdefault(vmid, []).append((sid, ttb))
+    for vmid, us in sorted(users.items()):
+        tables = {t for _, t in us}
+        if len(tables) > 1:
+            f.append((f"SIDs {', '.join(str(s) for s, _ in us)}", "DMA VMID shared",
+                      f"S2VMID {vmid:#x} with {len(tables)} stage-2 tables"))
+    return f, rep
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("build")
@@ -1384,6 +1481,7 @@ def main():
         print(f"  EL3 saw {name} = {value:#018x}")
     roots_pa = symbol(a.nm, os.path.join(a.build, "haven.elf"), "pt_roots")
     findings, report = [], {"cpu": a.cpu, "trigger": snap["trigger"], "partitions": {}}
+    idle = set()  # cpus_on_request CPUs still waiting (v12); set in the GIC part
     roots = {}
     for pid, grants in grant["partitions"].items():
         root = rd64(snap["image"], roots_pa + 8 * int(pid))
@@ -1500,6 +1598,28 @@ def main():
         elif "cpu_sysregs_error" in snap:
             print(f"  CPU stage-2 registers not read: {snap['cpu_sysregs_error']}")
             report["cpu_stage2_error"] = snap["cpu_sysregs_error"]
+    # v20: M6 has every CPU's registers, M7 the interrupted CPU's
+    regs = snap.get("cpu_sysregs") or el3_cpu_regs(snap)
+    gic_grant = grant.get("gic", {})
+    if regs and "cpus" in gic_grant:
+        t_f, report["cpu_traps"], note = compare_cpu_traps(regs, gic_grant, idle)
+        findings += t_f
+        for x in report["cpu_traps"]:
+            print(f"  CPU {x['cpu']}: HCR_EL2 {x['hcr']}, "
+                  + (", ".join(x["clear"]) + " clear" if x["clear"] else "IMO FMO AMO TSC set"))
+        if note:
+            report["cpu_traps_note"] = note
+            print(f"  {note} (observation)")
+    if "smmu" in grant and snap.get("stream_table"):
+        haven_v = read_ste_vmids(snap["image"], a.nm, os.path.join(a.build, "haven.elf"))
+        vmids = cpu_vmids(regs, gic_grant, idle) if regs else {}
+        v_f, report["dma_vmids"] = compare_dma_vmids(snap["stream_table"], haven_v, vmids)
+        findings += v_f
+        if haven_v is None:
+            print("  HAVEN's stream VMIDs not in this image (observation; v20 rule S1 skipped)")
+        for x in report["dma_vmids"]:
+            print(f"  SID {x['sid']}: S2VMID {x['s2vmid']}, HAVEN records {x['haven']}, S2TTB {x['s2ttb']}")
+        print("  CPU VMIDs: " + (", ".join(f"CPU {c} {v:#x}" for c, v in vmids.items()) or "none read"))
     report["findings"] = findings
     json.dump(report, open(os.path.join(a.out, "readback.json"), "w"), indent=1)
     for name, cls, detail in findings:
