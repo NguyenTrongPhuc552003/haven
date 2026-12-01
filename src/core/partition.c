@@ -449,6 +449,7 @@ extern uint64_t hv_arch_logical_mpidr(uint32_t cpu);
 #define HV_ARCH_NO_CPU 0xffffffffUL /* HV_CPU_INVALID, asm/cpu_map.h */
 extern int hv_arch_cpu_wait_ready(uint32_t cpu, uint64_t timeout_us);
 extern int hv_arch_cpu_report_ready(uint32_t cpu);
+extern void hv_arch_budget_stop(uint32_t cpu);
 extern int hv_arch_budget_start(uint32_t cpu, uint64_t budget_ns,
 				uint64_t period_ns);
 extern void hv_arch_set_cpu_partition(uint32_t cpu, hv_u32 partition);
@@ -457,6 +458,15 @@ extern void hv_arch_phys_irq_cpu_init(void);
 extern uint32_t hv_arch_cpu_id(void);
 /* Symbol defined in arch/arm64/boot.S - the secondary CPU spin-loop entry */
 extern void secondary_entry(void);
+
+/* A secondary CPU that runs no partition: no partition on its CPU, waiting
+ * for events for ever. */
+__attribute__((noreturn, unused)) static void secondary_park(void)
+{
+	hv_arch_set_cpu_partition(hv_arch_cpu_id(), 0U);
+	for (;;)
+		__asm__ volatile("wfe");
+}
 
 #ifdef PART_B_SIZE
 /*
@@ -490,14 +500,9 @@ partition_b_secondary_cpu_init(uint64_t cpu_id)
 	hv_arch_stage2_enable(PARTITION_B_ID, PARTITION_B_ID);
 	hv_arch_set_cpu_partition(hv_arch_cpu_id(), PARTITION_B_ID);
 
-	/* FINDINGS B3: enter B only on the primary's go; a CPU that is not
-	 * B's, or that reports after the primary gave up, parks here. */
-	if (index < 0 || hv_arch_cpu_id() != cpu_id ||
-	    !hv_arch_cpu_report_ready((uint32_t)cpu_id)) {
-		hv_arch_set_cpu_partition(hv_arch_cpu_id(), 0U);
-		for (;;)
-			__asm__ volatile("wfe");
-	}
+	/* A CPU that is not B's parks. */
+	if (index < 0 || hv_arch_cpu_id() != cpu_id)
+		secondary_park();
 
 	/* The guest finds its vCPU index in MPIDR_EL1.Aff0 (bit 31 is RES1);
 	 * index >= 0 here. */
@@ -509,9 +514,19 @@ partition_b_secondary_cpu_init(uint64_t cpu_id)
 	 * Before the budget start, which enables HAVEN's own timer PPI. */
 	(void)hv_irq_cpu_online((uint32_t)cpu_id);
 
-	/* CPU time budget enforced by the EL2 timer from here on, per vCPU. */
-	(void)hv_arch_budget_start((uint32_t)cpu_id, part_b_budget.budget_ns,
-				   part_b_budget.period_ns);
+	/* The CPU's interrupts and budget are set up before it reports ready,
+	 * so "ready" means enforced (20261201-ready-after-setup); a CPU whose
+	 * budget does not start never reports, and the primary gives up. */
+	if (!hv_arch_budget_start((uint32_t)cpu_id, part_b_budget.budget_ns,
+				  part_b_budget.period_ns))
+		secondary_park();
+
+	/* FINDINGS B3: enter B only on the primary's go; a CPU that reports
+	 * after the primary gave up stops its budget and parks. */
+	if (!hv_arch_cpu_report_ready((uint32_t)cpu_id)) {
+		hv_arch_budget_stop((uint32_t)cpu_id);
+		secondary_park();
+	}
 
 	/* ERET to Partition B entry at its IPA base. */
 	hv_arch_start_partition(
@@ -654,16 +669,18 @@ partition_a_secondary_cpu_init(uint64_t cpu_id)
 			:
 			: "r"(part_a_vcpus.mpidr[index] | (1ULL << 31)));
 	hv_arch_set_cpu_partition(hv_arch_cpu_id(), PARTITION_A_ID);
-	if (index <= 0 || hv_arch_cpu_id() != cpu_id ||
-	    !hv_arch_cpu_report_ready((uint32_t)cpu_id)) {
-		hv_arch_set_cpu_partition(hv_arch_cpu_id(), 0U);
-		for (;;)
-			__asm__ volatile("wfe");
-	}
-	/* As for partition B: what HAVEN programmed for this CPU, replayed. */
+	if (index <= 0 || hv_arch_cpu_id() != cpu_id)
+		secondary_park();
+	/* As for partition B: what HAVEN programmed for this CPU, replayed,
+	 * and the budget started, before the ready report. */
 	(void)hv_irq_cpu_online((hv_u32)cpu_id);
-	(void)hv_arch_budget_start((uint32_t)cpu_id, part_a_budget.budget_ns,
-				   part_a_budget.period_ns);
+	if (!hv_arch_budget_start((uint32_t)cpu_id, part_a_budget.budget_ns,
+				  part_a_budget.period_ns))
+		secondary_park();
+	if (!hv_arch_cpu_report_ready((uint32_t)cpu_id)) {
+		hv_arch_budget_stop((uint32_t)cpu_id);
+		secondary_park();
+	}
 	hv_arch_start_partition((uintptr_t)part_a_entry[index], 0UL,
 				(uintptr_t)part_a_context[index]);
 	__builtin_unreachable();
@@ -1032,10 +1049,13 @@ void partitions_launch(void)
 	hv_printk("HAVEN: ERET -> partition A entry IPA=0x%lx\n",
 		  (unsigned long)PART_A_IPA_BASE);
 	hv_arch_set_cpu_partition(hv_arch_cpu_id(), PARTITION_A_ID);
-	if (hv_arch_budget_start(hv_arch_cpu_id(), part_a_budget.budget_ns,
-				 part_a_budget.period_ns))
-		hv_printk("HAVEN: CPU 0 budget enforced by the EL2 timer "
-			  "(partition A)\n");
+	/* Fail closed: partition A does not run without its budget
+	 * (20261201-ready-after-setup). */
+	if (!hv_arch_budget_start(hv_arch_cpu_id(), part_a_budget.budget_ns,
+				  part_a_budget.period_ns))
+		hv_panic("partition A budget start failed");
+	hv_printk("HAVEN: CPU 0 budget enforced by the EL2 timer "
+		  "(partition A)\n");
 	hv_arch_start_partition(
 		(uintptr_t)PART_A_IPA_BASE,
 		(uintptr_t)(PART_A_IPA_BASE + PART_A_SIZE - 0x1000UL),
