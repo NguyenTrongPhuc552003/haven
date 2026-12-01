@@ -1,0 +1,68 @@
+# A CPU reports ready only after its budget runs (design)
+
+**Status:** design and expectations, 2026-12-01, before any code.
+Owner-approved: the HAVEN fix recommended by `../20261201-b-ppi26-window/`
+("Approve to all of your next suggested actions", 2026-12-01).
+
+## Why
+
+The PPI 26 probe (`../20261201-b-ppi26-window/`) found read-back's
+snapshot taking B's CPU 3 after it reported ready and before its budget
+started. Its review found the larger point: every call of
+`hv_arch_budget_start` ignores or only logs the result, so a CPU whose
+budget fails to start runs its partition with no budget [F].
+
+## What the code does today [F]
+
+`src/core/partition.c` at `4741009`:
+
+| Site | Order | Result of `hv_arch_budget_start` |
+| - | - | - |
+| B's CPUs, `partition_b_secondary_cpu_init` | EL2 set-up, stage 2, VMPIDR, **ready**, PPI replay (`hv_irq_cpu_online`), budget, enter B | `(void)` |
+| A's secondary vCPUs, `partition_a_secondary_cpu_init` | EL2 set-up, stage 2, VMPIDR, **ready**, PPI replay, budget, enter A | `(void)` |
+| CPU 0, `partitions_launch` | budget, then enter A | logged on success only; A is entered either way |
+
+The handshake (`arch/arm64/smp.c`): the secondary sets READY and waits;
+the primary, waiting up to 100 ms (`PART_B_READY_US`,
+`PART_A_READY_US`), answers GO, or ABORT once the time is up, and goes
+on. So from GO to the end of the budget start the secondary is still
+setting up while HAVEN has logged "CPU n ready, partition B started".
+`hv_arch_budget_start` fails only on static conditions (CPU index,
+budget at or above the period, the GIC refusing PPI 26), so a failure
+would come every boot, not now and then [F, from `arch/arm64/budget_hw.c`].
+
+## Change [P]
+
+1. **Ready after set-up.** On A's and B's secondary CPUs, the PPI replay
+   and the budget start move before the ready report. "Ready" then means
+   the CPU's interrupts and budget are in force; HAVEN's log line becomes
+   true when printed, and any snapshot after it sees them.
+2. **A failed budget start stops the CPU.** A secondary whose budget does
+   not start does not report ready: it parks, the primary times out and
+   logs "not ready", and the partition does not run there. On CPU 0 a
+   failed start is `hv_panic("partition A budget start failed")`: the
+   system does not start unenforced.
+3. **ABORT after set-up.** A secondary told ABORT (the primary gave up)
+   has now started its budget, so it stops it before parking: a new
+   `hv_arch_budget_stop(cpu)` (EL2 timer off, PPI 26 disabled, `active`
+   0).
+
+Nothing changes in read-back. The 100 ms deadlines stay; the set-up they
+now cover is a few register writes plus the redistributor replay.
+
+## Expectations
+
+| Row | Check | Expected |
+| - | - | - |
+| R1 | the checks that exist: host tests, qemu-direct, partition B (one and two vCPUs, QEMU's PSCI and TF-A), Linux in A on 2 and 3 vCPUs, the campaign's controls in scenarios 1 and 2 and `linux3` | all pass as before |
+| R2 | the window, seeded: a probe build delays B's CPU 3 by 2 s between the old ready point and its PPI replay (the code at `main`) | read-back with `grant-b2.json` reports "CPU 3 PPI 26 ... granted but disabled" in at least 23 of 25 runs |
+| R3 | the same 2 s delay after the change (now before the ready report) | the primary logs "CPU 3 not ready within 100 ms"; CPU 3 never logs as started; read-back reports CPU 3 as not running partition B (assignment or stage-2 drift); no run has HAVEN log CPU 3 as started while its budget is inactive |
+| R4 | after the change, a 50 ms delay at the same place (within the deadline) | the primary waits, logs "CPU 3 ready"; in 25 of 25 runs both B CPUs have `active` = 1 in the snapshot and no PPI 26 finding |
+| R5 | a seeded budget failure (probe build: `hv_arch_budget_start` returns 0 for CPU 3) | CPU 3 not started, logged; partition B runs on CPU 2 only; read-back reports CPU 3 as not running B |
+| R6 | a seeded budget failure on CPU 0 (probe build: budget equal to the period) | HAVEN stops with "partition A budget start failed" before entering A |
+| R7 | the PPI 26 probe again (`../20261201-b-ppi26-window/probe.py`, 100 runs, CI) | no PPI 26 finding, and both B CPUs active in every snapshot |
+| R8 | trusted code | +15 to +40 lines |
+
+R2 to R6 use probe builds (a delay or a forced failure in a scratch
+copy), never merged; R2 to R5 run 25 times each on `cortex-a72` in CI.
+A row that does not hold is recorded before anything changes.
