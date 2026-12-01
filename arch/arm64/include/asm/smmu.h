@@ -178,9 +178,6 @@
 
 /* Command fields (16-byte command = dw0, dw1) */
 #define CMDQ_ENT_DWORDS 2
-
-/* HAVEN's VMID per stream, for read-back v20 (smmu_v3.c) */
-extern const uint16_t *const hv_smmu_ste_vmid;
 #define CMDQ_0_OP_MASK 0xffULL /* dw0 [7:0] */
 #define CMDQ_CFGI_0_SID_SHIFT 32 /* dw0 [63:32] */
 #define CMDQ_CFGI_1_LEAF (1ULL << 0) /* dw1 bit 0 */
@@ -322,5 +319,9 @@ static inline int smmu_wait_cr0ack(uintptr_t base, uint32_t cr0_val)
 	}
 	return -1;
 }
+
+/* HAVEN's VMID per stream (SMMU_MAX_STREAMS entries), for read-back v20
+ * (drivers/iommu/smmu_v3.c) */
+extern const uint16_t *const hv_smmu_ste_vmid;
 
 #endif /* HAVEN_ASM_SMMU_H */

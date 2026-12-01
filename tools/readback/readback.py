@@ -1382,13 +1382,17 @@ def compare_cpu_traps(regs, expected, waiting=()):
 
 
 def read_ste_vmids(mem, nm, elf):
-    """v20: HAVEN's VMID for each stream (smmu.ste_vmid, 0 = none), found
-    through the pointer hv_smmu_ste_vmid, or None for an image without it."""
+    """v20: (HAVEN's VMID for each stream (smmu.ste_vmid, 0 = none), None),
+    found through the pointer hv_smmu_ste_vmid; or (None, why) when the
+    image has no such symbol or the pointer leads outside the image."""
     try:
         ptr = symbol(nm, elf, "hv_smmu_ste_vmid")
     except SystemExit:
-        return None
-    return list(struct.unpack_from(f"<{SMMU_MAX_STREAMS}H", mem, rd64(mem, ptr) - IMG_PA))
+        return None, "HAVEN's stream VMIDs not in this image"
+    p = rd64(mem, ptr)
+    if not IMG_PA <= p <= IMG_PA + len(mem) - 2 * SMMU_MAX_STREAMS:
+        return None, f"hv_smmu_ste_vmid points outside HAVEN's image ({p:#x})"
+    return list(struct.unpack_from(f"<{SMMU_MAX_STREAMS}H", mem, p - IMG_PA)), None
 
 
 def cpu_vmids(regs, expected, waiting=()):
@@ -1611,12 +1615,13 @@ def main():
             report["cpu_traps_note"] = note
             print(f"  {note} (observation)")
     if "smmu" in grant and snap.get("stream_table"):
-        haven_v = read_ste_vmids(snap["image"], a.nm, os.path.join(a.build, "haven.elf"))
+        haven_v, why = read_ste_vmids(snap["image"], a.nm, os.path.join(a.build, "haven.elf"))
         vmids = cpu_vmids(regs, gic_grant, idle) if regs else {}
         v_f, report["dma_vmids"] = compare_dma_vmids(snap["stream_table"], haven_v, vmids)
         findings += v_f
-        if haven_v is None:
-            print("  HAVEN's stream VMIDs not in this image (observation; v20 rule S1 skipped)")
+        if why:
+            report["dma_vmids_note"] = why + " (v20 rule S1 skipped)"
+            print(f"  {why} (observation; v20 rule S1 skipped)")
         for x in report["dma_vmids"]:
             print(f"  SID {x['sid']}: S2VMID {x['s2vmid']}, HAVEN records {x['haven']}, S2TTB {x['s2ttb']}")
         print("  CPU VMIDs: " + (", ".join(f"CPU {c} {v:#x}" for c, v in vmids.items()) or "none read"))

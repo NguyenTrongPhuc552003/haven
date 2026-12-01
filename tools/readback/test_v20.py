@@ -126,14 +126,26 @@ class ReadSteVmids(unittest.TestCase):
         struct.pack_into("<Q", mem, 0x100, base + 0x2000)  # hv_smmu_ste_vmid -> the array
         struct.pack_into("<H", mem, 0x2000 + 2 * 8, 0xC0)  # stream 8
         readback.symbol = lambda nm, elf, name: base + 0x100
-        v = readback.read_ste_vmids(bytes(mem), None, "haven.elf")
-        self.assertEqual((len(v), v[8], v[7]), (readback.SMMU_MAX_STREAMS, 0xC0, 0))
+        v, why = readback.read_ste_vmids(bytes(mem), None, "haven.elf")
+        self.assertEqual((len(v), v[8], v[7], why), (readback.SMMU_MAX_STREAMS, 0xC0, 0, None))
+
+    def test_pointer_outside_the_image(self):
+        base = readback.IMG_PA
+        for target in (base - 0x1000, base + 0x2F00, 0):  # below, past the end, null
+            mem = bytearray(0x3000)
+            struct.pack_into("<Q", mem, 0x100, target)
+            readback.symbol = lambda nm, elf, name: base + 0x100
+            v, why = readback.read_ste_vmids(bytes(mem), None, "haven.elf")
+            self.assertIsNone(v)
+            self.assertIn("outside", why)
 
     def test_no_symbol(self):
         def missing(nm, elf, name):
             raise SystemExit("not found")
         readback.symbol = missing
-        self.assertIsNone(readback.read_ste_vmids(b"", None, "haven.elf"))
+        v, why = readback.read_ste_vmids(b"", None, "haven.elf")
+        self.assertIsNone(v)
+        self.assertIn("not in this image", why)
 
 
 if __name__ == "__main__":
