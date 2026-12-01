@@ -1,6 +1,7 @@
 # Read-back v20: HCR_EL2's trap bits and the DMA VMID (design)
 
 **Status:** design and expectations, 2026-12-01, before any code.
+Results: 2026-12-01, below.
 Owner-approved ("Approve", 2026-11-30, the proposal in
 `../20261119-evaluation-campaign/c3/README.md`).
 
@@ -107,3 +108,50 @@ A row that does not hold is recorded before anything changes.
   CNTHP_CVAL_EL2 and a model of the budget; not proposed.
 - Taking the expected HCR_EL2 from HAVEN's header would make read-back
   agree with HAVEN by construction; T stays a policy of its own.
+
+## Results (2026-12-01)
+
+Code at `ca00643` (branch `feat/readback-v20`). Campaign runs at
+`ca00643`: 46476397037 (scenario 1's six controls), 46476403861
+(scenario 2's three), 46476411211 (`linux3`, `n3.json`), 46476417331
+(`v20-targets.json`: the baseline, W21 and the ten blind cases) and
+46476424776 (`v20-s1.json`, scenario 1, 99 cases). The v19 baseline for
+V7: 46476431482, the same 99 cases at `main` (`4cd7039`, branch
+`probe/v19-s1-99`, which adds only the cases file). Verdicts and
+evidence are read from the runs' job logs. **[F]** fact from a run, a
+test or the code; **[I]** inference.
+
+| Row | Result |
+| - | - |
+| V1 | **Holds.** 17 new tests (`test_v20.py`): HAVEN's value, each of the four bits cleared, H10's TSC on two CPUs, CPUs not granted or waiting, differing values as an observation, the EL3 CPU's registers; S1 equal, unequal (W21), none recorded; S2 a CPU's VMID (H4), two tables with one VMID, one table; abort, bypass and invalid entries ignored; no symbol; reading the array through the pointer. All 109 read-back tests pass (12 skipped, as before) [F]. |
+| V2 | **Holds.** Scenario 1's six controls pass every method, M6 and M7 included; scenario 2's three and `linux3`'s three pass [F]. `linux3`'s run reports one disagreement, N3-W1 M1 (host tests find it); v19's `linux3` run (46130040417) gave the same verdict, so the expectation in `n3.json` is stale, not changed by v20 [F]. B1's two-vCPU baseline (`grant-b2.json`) gave no finding on the Mac on `cortex-a72` and `max` at `f926c72`, before the change below; the change does not touch the rules [I]. |
+| V3 | **Holds.** Blind H10: M6 "CPU trap drift" on CPU 0 and CPU 2 (both models); M7 on CPU 0 [F]. |
+| V4 | **Holds.** W21: M6 (both models) and M7 "SID 8: DMA VMID drift" [F]; the values (0xc1 against 0xc0) follow from the patch and the unit test's text [I]. |
+| V5 | **Holds.** Blind H4: M6 (both models) and M7 "SID 8: DMA VMID shared" [F]. The open part: M7 sees the CPU BL31 interrupted, here CPU 0 (H10's M7 finding names CPU 0 in the same run) [F]. |
+| V6 | **Holds.** Blind H8 passes every method [F]. |
+| V7 | **Holds.** Of 99 cases, 2 change verdict, both in M6 and M7 from pass to finding: C2-W21 ("DMA VMID drift", S1) and C2-V3-S9 ("DMA VMID shared", S2: v3's S9 was the case that first showed the DMA VMID blind spot) [F]. No verdict of M1 to M4 changes. Four cases that were findings already (C2-R11, R13, R31, R37) gain "CPU trap drift" on CPU 2, where they already had "CPU assignment drift" and "CPU stage-2 drift": CPU 2 never ran HAVEN's set-up, so its HCR_EL2 is the reset value [F, I for the cause]. M6 tally over the 99: pass 50, finding 43, error 6 (v19) against 48, 45, 6 (v20); M7: 53, 40, 6 against 51, 42, 6 [F]. The frozen campaign's figures stay as recorded. |
+| V8 | **Holds.** M6 median 1.1 s (v19, 98 runs) against 1.2 s (v20, 98 runs) [F]. |
+| V9 | **Holds.** Trusted code: +2 code lines (`const uint16_t *const hv_smmu_ste_vmid = smmu.ste_vmid;` in `smmu_v3.c`, its `extern` in `asm/smmu.h`), +7 physical lines with comments [F; `cloc` was not available where this was counted, `tcb-loc.sh` falls back to `wc -l`: 12087 to 12094]. |
+
+**The blind cases under v20 [F].** Read-back (M6 and M7) now finds 9 of
+the 10 (95 %: 55.5 % to 99.7 %), against 7 under v19; the miss is H8.
+The three disagreements in 46476417331 are the blind agent's M1
+expectations for H1, H3 and H5, as in the blind run.
+
+**A deviation from the design [F].** The design pinned `ste_vmid`'s
+offset with a `_Static_assert` in `smmu_v3.c`, as `vgic.c` pins
+`VGIC_ENABLED_OFFSET`. The first scenario-1 run at `f926c72`
+(46471282798) showed the cost: C2-R21, which doubles the SMMU command
+queue, moved the array, so the assert stopped every build and every boot
+method reported a build failure where v19 saw a pass. HAVEN now exports
+a constant pointer to the array, `hv_smmu_ste_vmid`, which read-back
+finds by symbol, whatever the layout (`ca00643`); the struct and its uses
+are unchanged, so the case patches that touch them (R10, R45) still
+apply. All runs above are at `ca00643`; the first runs at `f926c72` are
+superseded. That first v19 baseline (46471290387) also lost 14 cases:
+`run_case.py` stops a shard at the first patch that does not apply, so
+the baseline was rerun with the 99-case file.
+
+**Not shown here:** the M7 evidence for S2 when the interrupted CPU is
+not partition 1's; and HCR_EL2 bits outside the four (TACR, TIDCP), left
+as a board question.
