@@ -470,8 +470,9 @@ static int deliver_owned(uint64_t iar)
  * another CPU, or a stop, is left in that CPU's request word and signalled
  * by HAVEN's own physical SGI 1 (ICC_SGI1R_EL1 written at EL2).  The
  * target CPU queues the SGIs in its own list registers; one it cannot
- * queue (no free list register) stays in the word until the next physical
- * interrupt on that CPU.
+ * queue (no free list register) stays in the word, and the maintenance
+ * interrupt (ICH_HCR_EL2.UIE, set by lr_uie) takes it once a list register
+ * is free (docs/methodology/stage2/20261124-lr-overflow/).
  * ----------------------------------------------------------------------- */
 #define HV_IPI_SGI 1U
 #define HV_REQ_STOP (1U << 31)

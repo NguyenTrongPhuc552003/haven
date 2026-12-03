@@ -652,7 +652,8 @@ def symbol(nm, elf, name):
     try-it bundle needs no cross binutils."""
     listing = os.path.splitext(elf)[0] + ".nm"
     if os.path.exists(listing):
-        lines = open(listing).read().splitlines()
+        with open(listing) as f:
+            lines = f.read().splitlines()
     else:
         if not nm:
             raise SystemExit(f"no aarch64 nm and no {listing} for {elf}")
