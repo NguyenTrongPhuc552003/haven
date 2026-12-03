@@ -57,3 +57,29 @@ F2 to F5 use probe builds (a forced failure or delay in a scratch copy),
 never merged; F2 to F4 run 25 times each on `cortex-a72` in CI. F5 is the
 first seeded fault on A's secondary path (the ready-after-setup review,
 point 8). A row that does not hold is recorded before anything changes.
+
+## Results (2026-12-03)
+
+Code: `5505a35` and `1180981` (branch `feat/failed-setup-report`, PR
+#251; the second commit only reorders `hv_arch_cpu_wait_ready`'s
+parameters, after the quality gate's clang-tidy flagged the CPU index and
+the timeout as swappable). Probes on branch `probe/failed-setup-report`
+(not for merge; `probe_failed.py` is kept here): run 47131058929 at
+`35ea96a` (code `5505a35`), run 47131685710 at `e166a0a` (code `1180981`)
+for F2 to F4, and run 47132164488 for F5 (code `1180981`). Campaign
+controls at `1180981`: 47132202369, 47132209338, 47132214675.
+
+| Row | Result |
+| - | - |
+| F1 | **Holds.** PR #251's CI passes at `1180981` (host tests, qemu-direct, partition B under TF-A, Linux in A on 2 and 3 vCPUs, quality gate); scenario 1's six and scenario 2's three controls: 0 disagreements; `linux3`: the three controls pass, and the one disagreement is the stale N3-W1 M1 expectation, amended separately in PR #249 [F]. |
+| F2 | **Holds.** 50 of 50 (two runs): "CPU 3 failed its set-up (budget) - partition B not started", no "not ready within" line; read-back exactly CPU 3's assignment drift and PPI 26; CPU 3's period 0 [F]. |
+| F3 | **Holds.** 50 of 50: "CPU 3 failed its set-up (interrupts) - partition B not started"; period 0; read-back CPU 3's assignment drift and its PPI 26, nothing else [F]. |
+| F4 | **Holds.** 50 of 50: "not ready within 100 ms", then "PROBE: CPU 3 parked"; no "failed its set-up" line; CPU 3's period 620000 with `active` 0, as R3b [F]. |
+| F5 | **Holds in its HAVEN part; one clause not observed.** 3 boots each of N = 2 and N = 3: "HAVEN: CPU 1 failed its set-up (budget) - vCPU 1 not started", no "not ready within" line; Linux goes on with one CPU (N = 2: "Brought up 1 node, 1 CPU") or two (N = 3: vCPU 2 starts on CPU 3) [F]. Linux's own message for CPU 1 fell outside the probe's filter, so "reports its second CPU as failing to come online" was not observed as worded [F]. From "Bringing up secondary CPUs" to "Brought up" took 8 to 10 ms of Linux time in each N = 2 boot, under the 100 ms deadline the primary used to wait [F]. The physical CPU of A's vCPU 1 is CPU 1, as the row guessed [F]. This is the first seeded fault on A's secondary path. |
+| F6 | **Does not hold.** `src/` and `arch/`: +63 and -11 lines that are neither blank nor comment-only, +52 net, against +10 to +30 [F]. The prediction counted the state, the reason word and the two log lines; it missed that each caller now has three outcomes to log, the two helpers (`secondary_fail`, `fail_name`), and clang-format's reflow of the changed declarations [I]. |
+
+The F5 probe first failed to build: seeding `index == 1 ||` into A's
+budget check let GCC narrow `index` past it and prove, for N = 2, that the
+entry arrays would be overrun (`-Werror=array-bounds`). The seed now reads
+`index` through a volatile; this is a property of the probe, not of the
+change [F].

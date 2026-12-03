@@ -1,0 +1,81 @@
+# Rows F2 to F5 of docs/methodology/stage2/20261203-failed-setup-report/.
+# Probe branch only, not for merge.
+name: probe failed set-up
+
+on:
+  push:
+    branches: [probe/failed-setup-report]
+
+permissions:
+  contents: read
+
+jobs:
+  seeded:
+    name: ${{ matrix.variant }}
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [fail3-budget, fail3-irq, delay-2s-parked]
+    steps:
+      - name: Install git, toolchains, QEMU and dtc
+        run: |
+          apt-get -o Acquire::Retries=5 update -qq
+          apt-get -o Acquire::Retries=5 install -y -qq --no-install-recommends \
+            git ca-certificates python3 make cmake ninja-build gcc libc6-dev \
+            gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu qemu-system-arm device-tree-compiler
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Probe
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          qemu-system-aarch64 --version | head -1
+          python3 docs/methodology/stage2/20261203-failed-setup-report/probe_failed.py "$PWD" out ${{ matrix.variant }} 25
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: failed-${{ matrix.variant }}
+          path: out/runs.jsonl
+          retention-days: 14
+
+  linux-a:
+    name: F5 Linux in A, vCPU 1's budget start made to fail
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pinned KDAL, SDK kernel, tools and kdal.ko
+        id: lp
+        uses: ./.github/actions/linux-partition
+      # The volatile read keeps GCC from narrowing index past the seed
+      # (with N = 2 it then proves the entry arrays overrun: -Warray-bounds).
+      - name: Seed the failure (a commit in this job's checkout only)
+        run: |
+          python3 - <<'PY'
+          p = "src/core/partition.c"
+          s = open(p).read()
+          a = "\tif (!hv_arch_budget_start((uint32_t)cpu_id, part_a_budget.budget_ns,"
+          assert s.count(a) == 1, "A's budget start not found once"
+          open(p, "w").write(s.replace(a, a.replace("if (!hv_arch", "if (*(volatile int *)&index == 1 || !hv_arch")))
+          PY
+          git -c user.name=probe -c user.email=probe@invalid commit -qam "probe: F5 seed"
+          git log --oneline -1
+      - name: Boot three times (N = 2 and 3 each)
+        env:
+          IMAGE: ${{ steps.lp.outputs.image }}
+        run: |
+          for i in 1 2 3; do
+            python3 docs/methodology/stage2/20261112-multi-vcpu-n/run_n.py "$PWD" "$PWD/kdal" \
+              "$IMAGE" "$PWD/kdal/kdal.ko" "build/f5-$i" || tail -40 build/f5-$i/N2/build.log
+            for n in 2 3; do
+              f="build/f5-$i/N$n/uart.log"
+              echo "== boot $i N=$n"
+              [ -f "$f" ] && grep -aE "HAVEN: CPU [0-9]+ (ready|not ready|failed)|PSCI CPU_ON failed|CPU[0-9]+: failed to come online|smp: Brought up|Bringing up secondary|budget start failed" "$f" | sed 's/^/  /'
+            done
+          done
