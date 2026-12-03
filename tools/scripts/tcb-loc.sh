@@ -18,7 +18,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="${2:-$(cd "$SCRIPT_DIR/../.." && pwd)}"
+REPO_ROOT=""
 VERBOSE=0
 
 for arg in "$@"; do
@@ -28,8 +28,14 @@ for arg in "$@"; do
       echo "Usage: $0 [--verbose] [REPO_ROOT]"
       exit 0
       ;;
+    -*)
+      echo "$0: unknown option $arg" >&2
+      exit 1
+      ;;
+    *) REPO_ROOT="$arg" ;;
   esac
 done
+REPO_ROOT="${REPO_ROOT:-$(cd "$SCRIPT_DIR/../.." && pwd)}"
 
 # ---------------------------------------------------------------------------
 # Trusted core modules: directories whose source contributes to the TCB.
