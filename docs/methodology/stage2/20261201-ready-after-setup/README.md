@@ -180,3 +180,9 @@ period.
 
 Totals over both rounds, for the record: R2 74 of 75 with the finding,
 R4 75 of 75, R5 75 of 75, R7 300 runs with no PPI 26 finding.
+
+The probe (`probe_ready.py`) and its workflow (`probe-workflow.yml`) are
+kept here as run at `2cb35a1`; on the probe branch the workflow sits at
+`.github/workflows/probe-ready.yml`. The R7 jobs ran
+`../20261201-b-ppi26-window/probe.py` with one change on that branch: each
+run's line also prints its finding classes.
