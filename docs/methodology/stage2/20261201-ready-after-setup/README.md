@@ -66,3 +66,13 @@ now cover is a few register writes plus the redistributor replay.
 R2 to R6 use probe builds (a delay or a forced failure in a scratch
 copy), never merged; R2 to R5 run 25 times each on `cortex-a72` in CI.
 A row that does not hold is recorded before anything changes.
+
+### Added on 2026-12-03, after R3's first runs and before its own
+
+R3's runs (below) read B's memory while CPU 3 was still inside the 2 s
+delay, so they never reached the path where a late CPU is told ABORT. One
+row reads back after that path instead:
+
+| Row | Check | Expected |
+| - | - | - |
+| R3b | the 2 s delay of R3, read back only once CPU 3 has parked (probe build: `secondary_park` prints "PROBE: CPU 3 parked" after clearing its partition; that line is the read-back marker) | in 25 of 25 runs on `cortex-a72`: the marker comes after "CPU 3 not ready within 100 ms"; CPU 3's `active` is 0; read-back reports CPU 3's assignment drift (granted to B, HAVEN runs none) and "CPU 3 PPI 26 ... granted but disabled"; no run logs CPU 3 as started. Whether read-back also reports PPI 27, which the parked CPU leaves enabled, is not predicted [?] |
