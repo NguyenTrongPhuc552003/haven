@@ -34,7 +34,7 @@ static uint64_t counter(void)
 	return v;
 }
 
-int hv_arch_cpu_wait_ready(uint32_t cpu, uint64_t timeout_us, uint32_t *reason)
+int hv_arch_cpu_wait_ready(uint32_t cpu, uint32_t *reason, uint64_t timeout_us)
 {
 	uint64_t freq = read_sysreg(cntfrq_el0);
 	uint64_t ticks = (freq / 1000000U) * timeout_us;

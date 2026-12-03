@@ -55,7 +55,7 @@ uint64_t hv_arch_logical_mpidr(uint32_t cpu);
  * go (returns 1) or to park (returns 0).  A CPU that reports later sees
  * the abort and parks.  A CPU that reports a failed set-up ends the wait
  * at once: -1, and *reason (if not NULL) says why (HV_CPU_FAIL_*). */
-int hv_arch_cpu_wait_ready(uint32_t cpu, uint64_t timeout_us, uint32_t *reason);
+int hv_arch_cpu_wait_ready(uint32_t cpu, uint32_t *reason, uint64_t timeout_us);
 /* Secondary: report a failed set-up (HV_CPU_FAIL_*); the caller parks. */
 void hv_arch_cpu_report_failed(uint32_t cpu, uint32_t reason);
 /* Secondary: report ready and wait for the primary's answer; returns 1 to

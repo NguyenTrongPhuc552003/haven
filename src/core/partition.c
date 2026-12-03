@@ -447,8 +447,8 @@ extern void hv_arch_secondary_start(uint32_t cpu_id,
 extern int hv_arch_psci_cpu_on(uint64_t target_mpidr, uintptr_t entry_pa);
 extern uint64_t hv_arch_logical_mpidr(uint32_t cpu);
 #define HV_ARCH_NO_CPU 0xffffffffUL /* HV_CPU_INVALID, asm/cpu_map.h */
-extern int hv_arch_cpu_wait_ready(uint32_t cpu, uint64_t timeout_us,
-				  uint32_t *reason);
+extern int hv_arch_cpu_wait_ready(uint32_t cpu, uint32_t *reason,
+				  uint64_t timeout_us);
 extern int hv_arch_cpu_report_ready(uint32_t cpu);
 extern void hv_arch_cpu_report_failed(uint32_t cpu, uint32_t reason);
 /* HV_CPU_FAIL_IRQ and HV_CPU_FAIL_BUDGET, asm/cpu_map.h */
@@ -755,7 +755,7 @@ int hv_partition_start_vcpu(hv_u32 index, hv_u64 entry, hv_u64 context)
 		return HV_PSCI_INTERNAL_FAILURE;
 	}
 	hv_arch_secondary_start(cpu, partition_a_secondary_cpu_init);
-	ready = hv_arch_cpu_wait_ready(cpu, PART_A_READY_US, &why);
+	ready = hv_arch_cpu_wait_ready(cpu, &why, PART_A_READY_US);
 	if (ready < 0) {
 		hv_printk("HAVEN: CPU %u failed its set-up (%s) - vCPU %u not "
 			  "started\n",
@@ -931,7 +931,7 @@ static void part_b_start_cpu(hv_u32 cpu)
 		hv_arch_secondary_start(cpu, partition_b_secondary_cpu_init);
 		/* PSCI success only means the CPU was switched on; partition B
 		 * runs there when the CPU reports its EL2 setup done (B3). */
-		ready = hv_arch_cpu_wait_ready(cpu, PART_B_READY_US, &why);
+		ready = hv_arch_cpu_wait_ready(cpu, &why, PART_B_READY_US);
 		if (ready > 0)
 			hv_printk("HAVEN: CPU %u ready, partition B started "
 				  "(VMID=%u)\n",
