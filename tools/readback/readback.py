@@ -1191,6 +1191,30 @@ def compare_cpus(served, expected, vcpus=None):
     return f, rep
 
 
+def compare_parked(g, expected, served, waiting_cpus=()):
+    """v21 rule P (docs/methodology/stage2/20261203-readback-v21): on a CPU
+    the grant gives to a partition, where HAVEN runs none and that is not
+    waiting for the guest's CPU_ON, no PPI the grant lists for it (the
+    partition's or HAVEN's own) may stay enabled. Returns (findings, report);
+    served None: no finding, report None (the rule is skipped)."""
+    if served is None:
+        return [], None
+    cpu_part = {int(c): int(p) for c, p in expected.get("cpus", {}).items()}
+    listed = {}
+    for key in ("ppis", "haven_ppis"):
+        for c, v in expected.get(key, {}).items():
+            listed.setdefault(int(c), set()).update(v)
+    f, rep = [], []
+    for i, cpu in enumerate(g["cpus"]):
+        if not cpu_part.get(i) or i >= len(served) or served[i] != 0 or i in waiting_cpus:
+            continue
+        on = [b for b in sorted(listed.get(i, set())) if (cpu["isenabler0"] >> b) & 1]
+        rep.append({"cpu": i, "granted": cpu_part[i], "enabled": on})
+        for b in on:
+            f.append((f"CPU {i} PPI {b}", "stale interrupt binding", "enabled on a CPU that runs no partition"))
+    return f, rep
+
+
 def compare_gic(g, expected, model=None, groups_visible=True, waiting_cpus=None):
     """Interrupt ownership as enforced by the GIC against the grant: every
     enabled SPI must be granted, routed (affinity, not 1-of-N) to the granted
@@ -1554,6 +1578,10 @@ def main():
         idle = {x["cpu"] for x in cpu_rep if x.get("waiting")}
         f, rep = compare_gic(snap["gic"], grant["gic"], model, groups_visible, idle)
         rep["groups_visible"] = groups_visible
+        p_f, report["parked"] = compare_parked(snap["gic"], grant["gic"], served, idle)  # v21
+        f += p_f
+        if report["parked"] is None:
+            print("  HAVEN's partition table not in this image (observation; v21 rule P skipped)")
         own = read_ownership(snap["image"], a.nm, os.path.join(a.build, "haven.elf"))  # v19
         if own is None:
             report["ownership"] = None
