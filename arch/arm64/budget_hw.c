@@ -88,7 +88,9 @@ int hv_arch_budget_start(uint32_t cpu, uint64_t budget_ns, uint64_t period_ns)
 
 /* Stop cpu's budget, on cpu: the EL2 timer off, its PPI disabled. For a
  * CPU that started its budget and was then told not to run its partition
- * (docs/methodology/stage2/20261201-ready-after-setup/). */
+ * (docs/methodology/stage2/20261201-ready-after-setup/). As for
+ * hv_arch_budget_start, cpu must be the calling CPU: the timer written
+ * is this CPU's. */
 void hv_arch_budget_stop(uint32_t cpu)
 {
 	if (cpu >= HV_MAX_CPUS)

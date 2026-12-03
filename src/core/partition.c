@@ -512,7 +512,8 @@ partition_b_secondary_cpu_init(uint64_t cpu_id)
 	/* Firmware's CPU_ON may have reset this CPU's redistributor after CPU 0
 	 * enabled B's PPIs on it (TF-A does; 20261122-firmware-redistributor).
 	 * Before the budget start, which enables HAVEN's own timer PPI. */
-	(void)hv_irq_cpu_online((uint32_t)cpu_id);
+	if (hv_irq_cpu_online((uint32_t)cpu_id) != HV_OK)
+		secondary_park();
 
 	/* The CPU's interrupts and budget are set up before it reports ready,
 	 * so "ready" means enforced (20261201-ready-after-setup); a CPU whose
@@ -673,7 +674,8 @@ partition_a_secondary_cpu_init(uint64_t cpu_id)
 		secondary_park();
 	/* As for partition B: what HAVEN programmed for this CPU, replayed,
 	 * and the budget started, before the ready report. */
-	(void)hv_irq_cpu_online((hv_u32)cpu_id);
+	if (hv_irq_cpu_online((hv_u32)cpu_id) != HV_OK)
+		secondary_park();
 	if (!hv_arch_budget_start((uint32_t)cpu_id, part_a_budget.budget_ns,
 				  part_a_budget.period_ns))
 		secondary_park();
@@ -1048,12 +1050,13 @@ void partitions_launch(void)
 
 	hv_printk("HAVEN: ERET -> partition A entry IPA=0x%lx\n",
 		  (unsigned long)PART_A_IPA_BASE);
-	hv_arch_set_cpu_partition(hv_arch_cpu_id(), PARTITION_A_ID);
 	/* Fail closed: partition A does not run without its budget
-	 * (20261201-ready-after-setup). */
+	 * (20261201-ready-after-setup), and CPU 0 is A's only once it has
+	 * one. */
 	if (!hv_arch_budget_start(hv_arch_cpu_id(), part_a_budget.budget_ns,
 				  part_a_budget.period_ns))
 		hv_panic("partition A budget start failed");
+	hv_arch_set_cpu_partition(hv_arch_cpu_id(), PARTITION_A_ID);
 	hv_printk("HAVEN: CPU 0 budget enforced by the EL2 timer "
 		  "(partition A)\n");
 	hv_arch_start_partition(
