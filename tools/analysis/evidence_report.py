@@ -15,7 +15,6 @@ import glob
 import json
 import os
 import subprocess
-import sys
 from datetime import datetime
 
 THRESHOLD_NS = 100_000

@@ -57,7 +57,7 @@ fi
 # Structured V1/V2/V3 validation transcript
 # -----------------------------------------------------------------------
 echo "[evidence] running V1/V2/V3 validation transcript"
-sh scripts/ci-validate.sh || true   # non-zero warns but does not abort packaging
+sh scripts/ci/ci-validate.sh || true   # non-zero warns but does not abort packaging
 if [ -f build/evidence/validation-transcript.json ]; then
   echo "[evidence] validation-transcript.json included"
 fi
