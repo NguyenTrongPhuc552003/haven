@@ -485,7 +485,9 @@ __attribute__((noreturn, unused)) static void secondary_fail(uint64_t cpu_id,
 /* "interrupts" or "budget", for the primary's log line. */
 __attribute__((unused)) static const char *fail_name(uint32_t why)
 {
-	return why == PART_FAIL_IRQ ? "interrupts" : "budget";
+	if (why == PART_FAIL_IRQ)
+		return "interrupts";
+	return why == PART_FAIL_BUDGET ? "budget" : "unknown";
 }
 
 #ifdef PART_B_SIZE
@@ -733,7 +735,14 @@ int hv_partition_start_vcpu(hv_u32 index, hv_u64 entry, hv_u64 context)
 	}
 	/* SMP3: the CPU may have been switched off after a CPU_OFF; its
 	 * state word must say so before it is started again. */
-	if (!hv_arch_cpu_prepare_start(cpu, PART_A_READY_US)) {
+	ready = hv_arch_cpu_prepare_start(cpu, PART_A_READY_US);
+	if (ready < 0) {
+		hv_printk("HAVEN: CPU %u failed its set-up earlier - vCPU %u "
+			  "not started\n",
+			  (unsigned)cpu, (unsigned)index);
+		return HV_PSCI_INTERNAL_FAILURE;
+	}
+	if (!ready) {
 		hv_printk("HAVEN: CPU %u is not off - vCPU %u not started\n",
 			  (unsigned)cpu, (unsigned)index);
 		return HV_PSCI_INTERNAL_FAILURE;
