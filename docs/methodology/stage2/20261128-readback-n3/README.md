@@ -115,3 +115,14 @@ lists and which stay as they are.
 | N3-W1 (vCPU 2's timer PPI) | **F** layout test | **F** no demand | pass | error | pass (hidden by the ownership table) |
 | N3-W2 (vCPU 2 on B's tables) | pass | **F** CPU 2 offline | pass | pass | **F** CPU 3 stage-2 drift |
 | N3-W3 (vCPU 2's MPIDR) | pass | **F** CPU 2 offline | pass | pass | pass (E5: never started) |
+
+## Expectation amended (2026-12-03)
+
+`n3.json` expected N3-W1's M1 to pass, the prediction of N4 above, which
+did not hold: the host test of the 8-vCPU layout finds the fault. Every
+`linux3` run since has reported that one disagreement (v19's 46130040417,
+v20's, and the ready-after-setup controls), which the records then had to
+explain away each time. The cases file now expects M1 "finding", as
+observed since `4952608`; M6 "finding" was already there and has held
+since read-back v19. The failed prediction stays recorded in N4 above and
+is not rewritten.
