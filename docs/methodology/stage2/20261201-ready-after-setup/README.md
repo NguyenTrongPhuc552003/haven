@@ -156,3 +156,27 @@ still not holding, the snapshot inside the delay); R3b as before, and in
 is 0; R6 as before, and now read-back also reports CPU 0's assignment
 drift (granted to A, HAVEN runs none). R1 is PR #245's CI at the new
 commit.
+
+### Rerun after the review: results (2026-12-03)
+
+Probe run 47121266701 at `2cb35a1` (the probe branch at `9d22120`, which
+carries `e24db71`); "before" built from the pinned `5273b95`, and each
+job's log names the commit it built. Campaign controls at `9d22120`:
+47121273440 (scenario 1's six), 47121279869 (scenario 2's three),
+47121284724 (`linux3`). Every run printed its findings and CPU 3's budget
+period.
+
+| Row | Result |
+| - | - |
+| R1 | **Holds.** PR #245's CI passes at `9d22120`; scenario 1's six and scenario 2's three controls: 0 disagreements; `linux3`: the three controls pass, and the one disagreement is N3-W1 M1 again [F]. |
+| R2 | **Holds.** 25 of 25 "CPU 3 PPI 26 ... missing interrupt binding" and nothing else, all with HAVEN's "CPU 3 ready, partition B started" and CPU 3's budget never started (period 0, `active` 0) [F]. |
+| R3 | **Does not hold (clause 3), as before.** 25 of 25: "not ready within 100 ms", never started, only "CPU 3 PPI 26"; CPU 3's period is 0, so its budget start had not run: the snapshot is inside the delay [F, the period now shows it]. |
+| R3b | **Holds**, and now completely. 25 of 25 as before (marker after "not ready", assignment drift and PPI 26 and nothing else), and CPU 3's period is 620000 ticks with `active` 0: its budget was started and then stopped [F]. |
+| R4 | **Holds.** 25 of 25: ready and started, both budgets active, no finding, exit 0 [F]. |
+| R5 | **Holds.** 25 of 25: "not ready", B on CPU 2 only, CPU 3's assignment drift and PPI 26 and nothing else [F]. |
+| R6 | **Holds, with the expected addition.** 5 of 5: "partition A budget start failed"; read-back reports CPU 0's assignment drift (granted to A, HAVEN runs none) and "CPU 0 PPI 26" and nothing else; B's two CPUs active [F]. |
+| R7 | **Holds.** 100 runs: no PPI 26 finding, both B CPUs active in every snapshot; b2 no finding, F2 only "CPU 3 PPI 27" [F]. |
+| R8 | **Holds.** The review's change, over `8b14fb4`: +5 and -3 lines that are neither blank nor comment-only (the replay checks, CPU 0's table order), +2 net; +21 in all, inside +15 to +40 [F, from the diff]. |
+
+Totals over both rounds, for the record: R2 74 of 75 with the finding,
+R4 75 of 75, R5 75 of 75, R7 300 runs with no PPI 26 finding.
