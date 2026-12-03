@@ -320,4 +320,8 @@ static inline int smmu_wait_cr0ack(uintptr_t base, uint32_t cr0_val)
 	return -1;
 }
 
+/* HAVEN's VMID per stream (SMMU_MAX_STREAMS entries), for read-back v20
+ * (drivers/iommu/smmu_v3.c) */
+extern const uint16_t *const hv_smmu_ste_vmid;
+
 #endif /* HAVEN_ASM_SMMU_H */

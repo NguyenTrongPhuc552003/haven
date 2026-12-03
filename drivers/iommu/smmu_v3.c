@@ -80,6 +80,10 @@ static struct {
 	int initialized;
 } smmu;
 
+/* Read-back v20 finds the VMID per stream through this pointer
+ * (tools/readback/readback.py, read_ste_vmids), whatever the layout. */
+const uint16_t *const hv_smmu_ste_vmid = smmu.ste_vmid;
+
 /* -----------------------------------------------------------------------
  * STE construction helpers
  * ----------------------------------------------------------------------- */
