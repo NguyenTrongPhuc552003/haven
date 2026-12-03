@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* Hypervisor panic handler - logs message and halts all CPUs. */
+/* Hypervisor panic handler - logs message and halts the calling CPU. */
 
 #include <stdint.h>
 
@@ -8,9 +8,9 @@ extern void hv_printk(const char *fmt, ...);
 /* -----------------------------------------------------------------------
  * hv_panic - print msg and halt the current CPU.
  *
- * In a full implementation this would also broadcast an SGI to halt
- * secondary CPUs.  For Phase 1 the primary CPU halts and secondaries
- * will detect the frozen state on their next scheduling tick.
+ * Other CPUs keep running: nothing stops them (seen in
+ * docs/methodology/stage2/20261201-ready-after-setup/, row R6). Halting
+ * them would need an SGI to each.
  * ----------------------------------------------------------------------- */
 void __attribute__((noreturn)) hv_panic(const char *msg)
 {

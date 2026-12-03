@@ -86,6 +86,21 @@ int hv_arch_budget_start(uint32_t cpu, uint64_t budget_ns, uint64_t period_ns)
 	return 1;
 }
 
+/* Stop cpu's budget, on cpu: the EL2 timer off, its PPI disabled. For a
+ * CPU that started its budget and was then told not to run its partition
+ * (docs/methodology/stage2/20261201-ready-after-setup/). As for
+ * hv_arch_budget_start, cpu must be the calling CPU: the timer written
+ * is this CPU's. */
+void hv_arch_budget_stop(uint32_t cpu)
+{
+	if (cpu >= HV_MAX_CPUS)
+		return;
+	write_sysreg(0, cnthp_ctl_el2);
+	__asm__ volatile("isb" ::: "memory");
+	(void)gic_v3_disable_ppi(cpu, HV_CNTHP_PPI);
+	hv_cpu_budget[cpu].active = 0U;
+}
+
 /* EL2 timer interrupt on cpu: the budget of the current period is spent.
  * Returns 1 if it was a budget expiry (the caller then completes the
  * interrupt), 0 if this CPU enforces no budget. */
