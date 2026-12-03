@@ -447,8 +447,13 @@ extern void hv_arch_secondary_start(uint32_t cpu_id,
 extern int hv_arch_psci_cpu_on(uint64_t target_mpidr, uintptr_t entry_pa);
 extern uint64_t hv_arch_logical_mpidr(uint32_t cpu);
 #define HV_ARCH_NO_CPU 0xffffffffUL /* HV_CPU_INVALID, asm/cpu_map.h */
-extern int hv_arch_cpu_wait_ready(uint32_t cpu, uint64_t timeout_us);
+extern int hv_arch_cpu_wait_ready(uint32_t cpu, uint64_t timeout_us,
+				  uint32_t *reason);
 extern int hv_arch_cpu_report_ready(uint32_t cpu);
+extern void hv_arch_cpu_report_failed(uint32_t cpu, uint32_t reason);
+/* HV_CPU_FAIL_IRQ and HV_CPU_FAIL_BUDGET, asm/cpu_map.h */
+#define PART_FAIL_IRQ 1U
+#define PART_FAIL_BUDGET 2U
 extern void hv_arch_budget_stop(uint32_t cpu);
 extern int hv_arch_budget_start(uint32_t cpu, uint64_t budget_ns,
 				uint64_t period_ns);
@@ -466,6 +471,21 @@ __attribute__((noreturn, unused)) static void secondary_park(void)
 	hv_arch_set_cpu_partition(hv_arch_cpu_id(), 0U);
 	for (;;)
 		__asm__ volatile("wfe");
+}
+
+/* A secondary whose set-up failed: it says why, so the primary stops
+ * waiting (20261203-failed-setup-report), then parks. */
+__attribute__((noreturn, unused)) static void secondary_fail(uint64_t cpu_id,
+							     uint32_t why)
+{
+	hv_arch_cpu_report_failed((uint32_t)cpu_id, why);
+	secondary_park();
+}
+
+/* "interrupts" or "budget", for the primary's log line. */
+__attribute__((unused)) static const char *fail_name(uint32_t why)
+{
+	return why == PART_FAIL_IRQ ? "interrupts" : "budget";
 }
 
 #ifdef PART_B_SIZE
@@ -513,14 +533,14 @@ partition_b_secondary_cpu_init(uint64_t cpu_id)
 	 * enabled B's PPIs on it (TF-A does; 20261122-firmware-redistributor).
 	 * Before the budget start, which enables HAVEN's own timer PPI. */
 	if (hv_irq_cpu_online((uint32_t)cpu_id) != HV_OK)
-		secondary_park();
+		secondary_fail(cpu_id, PART_FAIL_IRQ);
 
 	/* The CPU's interrupts and budget are set up before it reports ready,
 	 * so "ready" means enforced (20261201-ready-after-setup); a CPU whose
-	 * budget does not start never reports, and the primary gives up. */
+	 * budget does not start reports that instead (20261203). */
 	if (!hv_arch_budget_start((uint32_t)cpu_id, part_b_budget.budget_ns,
 				  part_b_budget.period_ns))
-		secondary_park();
+		secondary_fail(cpu_id, PART_FAIL_BUDGET);
 
 	/* FINDINGS B3: enter B only on the primary's go; a CPU that reports
 	 * after the primary gave up stops its budget and parks. */
@@ -675,10 +695,10 @@ partition_a_secondary_cpu_init(uint64_t cpu_id)
 	/* As for partition B: what HAVEN programmed for this CPU, replayed,
 	 * and the budget started, before the ready report. */
 	if (hv_irq_cpu_online((hv_u32)cpu_id) != HV_OK)
-		secondary_park();
+		secondary_fail(cpu_id, PART_FAIL_IRQ);
 	if (!hv_arch_budget_start((uint32_t)cpu_id, part_a_budget.budget_ns,
 				  part_a_budget.period_ns))
-		secondary_park();
+		secondary_fail(cpu_id, PART_FAIL_BUDGET);
 	if (!hv_arch_cpu_report_ready((uint32_t)cpu_id)) {
 		hv_arch_budget_stop((uint32_t)cpu_id);
 		secondary_park();
@@ -696,6 +716,8 @@ int hv_partition_start_vcpu(hv_u32 index, hv_u64 entry, hv_u64 context)
 	extern void hv_printk(const char *fmt, ...);
 	hv_u32 cpu;
 	int rc;
+	int ready;
+	uint32_t why = 0U;
 	unsigned tries;
 
 	if (index == 0U || index >= HAVEN_PART_A_VCPUS)
@@ -733,7 +755,14 @@ int hv_partition_start_vcpu(hv_u32 index, hv_u64 entry, hv_u64 context)
 		return HV_PSCI_INTERNAL_FAILURE;
 	}
 	hv_arch_secondary_start(cpu, partition_a_secondary_cpu_init);
-	if (!hv_arch_cpu_wait_ready(cpu, PART_A_READY_US)) {
+	ready = hv_arch_cpu_wait_ready(cpu, PART_A_READY_US, &why);
+	if (ready < 0) {
+		hv_printk("HAVEN: CPU %u failed its set-up (%s) - vCPU %u not "
+			  "started\n",
+			  (unsigned)cpu, fail_name(why), (unsigned)index);
+		return HV_PSCI_INTERNAL_FAILURE;
+	}
+	if (!ready) {
 		hv_printk("HAVEN: CPU %u not ready within %u ms - vCPU %u not "
 			  "started\n",
 			  (unsigned)cpu, (unsigned)(PART_A_READY_US / 1000U),
@@ -888,6 +917,8 @@ static void part_b_vtimer_assign(hv_u32 cpu)
 static void part_b_start_cpu(hv_u32 cpu)
 {
 	extern void hv_printk(const char *fmt, ...);
+	uint32_t why = 0U;
+	int ready;
 
 	if (hv_arch_logical_mpidr(cpu) == HV_ARCH_NO_CPU) {
 		/* No MPIDR to switch on: never issue CPU_ON for an index the
@@ -900,10 +931,15 @@ static void part_b_start_cpu(hv_u32 cpu)
 		hv_arch_secondary_start(cpu, partition_b_secondary_cpu_init);
 		/* PSCI success only means the CPU was switched on; partition B
 		 * runs there when the CPU reports its EL2 setup done (B3). */
-		if (hv_arch_cpu_wait_ready(cpu, PART_B_READY_US))
+		ready = hv_arch_cpu_wait_ready(cpu, PART_B_READY_US, &why);
+		if (ready > 0)
 			hv_printk("HAVEN: CPU %u ready, partition B started "
 				  "(VMID=%u)\n",
 				  (unsigned)cpu, PARTITION_B_ID);
+		else if (ready < 0)
+			hv_printk("HAVEN: CPU %u failed its set-up (%s) - "
+				  "partition B not started\n",
+				  (unsigned)cpu, fail_name(why));
 		else
 			hv_printk("HAVEN: CPU %u not ready within %u ms - "
 				  "partition B not started\n",

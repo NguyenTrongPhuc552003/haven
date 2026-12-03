@@ -22,6 +22,9 @@
 
 volatile uint32_t hv_cpu_state[HV_MAX_CPUS];
 volatile uint32_t hv_cpu_go[HV_MAX_CPUS];
+/* Why a CPU's set-up failed (HV_CPU_FAIL_*), written by that CPU before
+ * its state word says FAILED (docs/methodology/stage2/20261203-failed-setup-report/). */
+volatile uint32_t hv_cpu_fail[HV_MAX_CPUS];
 
 static uint64_t counter(void)
 {
@@ -31,26 +34,46 @@ static uint64_t counter(void)
 	return v;
 }
 
-int hv_arch_cpu_wait_ready(uint32_t cpu, uint64_t timeout_us)
+int hv_arch_cpu_wait_ready(uint32_t cpu, uint64_t timeout_us, uint32_t *reason)
 {
 	uint64_t freq = read_sysreg(cntfrq_el0);
 	uint64_t ticks = (freq / 1000000U) * timeout_us;
 	uint64_t start = counter();
 	uint32_t answer = HV_CPU_ABORT;
+	int failed = 0;
 
 	if (cpu == 0U || cpu >= HV_MAX_CPUS || cpu >= hv_cpu_count)
 		return 0;
 
 	while (counter() - start < ticks) {
-		if (__atomic_load_n(&hv_cpu_state[cpu], __ATOMIC_ACQUIRE) ==
-		    HV_CPU_READY) {
+		uint32_t state =
+			__atomic_load_n(&hv_cpu_state[cpu], __ATOMIC_ACQUIRE);
+
+		if (state == HV_CPU_READY) {
 			answer = HV_CPU_GO;
+			break;
+		}
+		if (state == HV_CPU_FAILED) {
+			failed = 1;
+			if (reason)
+				*reason = hv_cpu_fail[cpu];
 			break;
 		}
 	}
 	__atomic_store_n(&hv_cpu_go[cpu], answer, __ATOMIC_RELEASE);
 	__asm__ volatile("dsb ish\n\tsev" ::: "memory");
+	if (failed)
+		return -1;
 	return answer == HV_CPU_GO;
+}
+
+void hv_arch_cpu_report_failed(uint32_t cpu, uint32_t reason)
+{
+	if (cpu == 0U || cpu >= HV_MAX_CPUS)
+		return;
+	hv_cpu_fail[cpu] = reason;
+	__atomic_store_n(&hv_cpu_state[cpu], HV_CPU_FAILED, __ATOMIC_RELEASE);
+	__asm__ volatile("dsb ish\n\tsev" ::: "memory");
 }
 
 int hv_arch_cpu_report_ready(uint32_t cpu)
