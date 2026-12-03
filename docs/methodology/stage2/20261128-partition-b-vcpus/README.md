@@ -138,6 +138,10 @@ describes the campaign's setup, where the baseline matches.
   With `c2r/R38` and `hist/H3`, which already did not apply on `main`, 6
   of 101. A rerun at HEAD leaves them out, as v19 did with its three
   (`../20261128-readback-v19/`); their frozen verdicts stand.
+  Correction (2026-12-01, the haven triage): R42 does apply.
+  `run_case.py` falls back to `patch -p1` when `git apply` refuses, and
+  `patch` applies R42 with fuzz 1 at the right line; so 3 of the 4 do
+  not apply, 5 of 101 with R38 and H3.
 - Log lines still name CPU 2 for B's PPI and SPI ("PPI 27 on CPU 2",
   "-> CPU 2 (grant 2)"); they are about vCPU 0's routes, left as they
   are.

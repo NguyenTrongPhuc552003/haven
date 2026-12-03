@@ -111,31 +111,41 @@ A row that does not hold is recorded before anything changes.
 
 ## Results (2026-12-01)
 
-Code at `ca00643` (branch `feat/readback-v20`). Campaign runs at
+Code at `f9a6f57` (branch `feat/readback-v20`). Campaign runs at
 `ca00643`: 46476397037 (scenario 1's six controls), 46476403861
 (scenario 2's three), 46476411211 (`linux3`, `n3.json`), 46476417331
 (`v20-targets.json`: the baseline, W21 and the ten blind cases) and
 46476424776 (`v20-s1.json`, scenario 1, 99 cases). The v19 baseline for
-V7: 46476431482, the same 99 cases at `main` (`4cd7039`, branch
-`probe/v19-s1-99`, which adds only the cases file). Verdicts and
-evidence are read from the runs' job logs. **[F]** fact from a run, a
-test or the code; **[I]** inference.
+V7: 46476431482, the same 99 cases at `main` (`4cd7039` plus the cases
+file only, branch `probe/v19-s1-99`). After the review below, `f9a6f57`
+changed read-back's pointer handling only, and two runs were repeated
+there: 46683326997 (the six controls) and 46683332242 (the targets),
+with the same verdicts case for case. Verdicts and the evidence of
+written and random cases are read from the runs' job logs; for held-out
+cases (the C3B-H* cases are `"source": "heldout"`) the logs carry verdicts
+only, so their evidence details come from the case files of the first
+run, 46471276276 at `f926c72` (read on the Mac; same rules, before the
+pointer change). **[F]** fact from a run, a test or the code; **[I]**
+inference.
 
 | Row | Result |
 | - | - |
-| V1 | **Holds.** 17 new tests (`test_v20.py`): HAVEN's value, each of the four bits cleared, H10's TSC on two CPUs, CPUs not granted or waiting, differing values as an observation, the EL3 CPU's registers; S1 equal, unequal (W21), none recorded; S2 a CPU's VMID (H4), two tables with one VMID, one table; abort, bypass and invalid entries ignored; no symbol; reading the array through the pointer. All 109 read-back tests pass (12 skipped, as before) [F]. |
-| V2 | **Holds.** Scenario 1's six controls pass every method, M6 and M7 included; scenario 2's three and `linux3`'s three pass [F]. `linux3`'s run reports one disagreement, N3-W1 M1 (host tests find it); v19's `linux3` run (46130040417) gave the same verdict, so the expectation in `n3.json` is stale, not changed by v20 [F]. B1's two-vCPU baseline (`grant-b2.json`) gave no finding on the Mac on `cortex-a72` and `max` at `f926c72`, before the change below; the change does not touch the rules [I]. |
-| V3 | **Holds.** Blind H10: M6 "CPU trap drift" on CPU 0 and CPU 2 (both models); M7 on CPU 0 [F]. |
+| V1 | **Holds.** 18 new tests (`test_v20.py`): HAVEN's value, each of the four bits cleared, H10's TSC on two CPUs, CPUs not granted or waiting, differing values as an observation, the EL3 CPU's registers; S1 equal, unequal (W21), none recorded; S2 a CPU's VMID (H4), two tables with one VMID, one table; abort, bypass and invalid entries ignored; no symbol; the array through the pointer; a pointer leading outside the image. All 110 read-back tests pass (12 skipped without `dtc`, as before) [F]. |
+| V2 | **Holds for the twelve CI controls.** Scenario 1's six pass every method, M6 and M7 included (at `ca00643` and again at `f9a6f57`); scenario 2's three and `linux3`'s three pass [F]. Scenario 2 and `linux3` run on QEMU 8.2.2 with no SMMU stage 2, so HAVEN withholds the DMA grant there: those six exercise rule T only; S1 and S2 are exercised in scenario 1 [F]. `linux3`'s one disagreement, N3-W1 M1, was the same in v19's run 46130040417: a stale expectation in `n3.json` [F]. B1's two-vCPU baseline (`grant-b2.json`) is shown for M6 only, on the Mac, at `f926c72`, before the pointer change, and was not rerun [F]. |
+| V3 | **Holds.** Blind H10: M6 and M7 "finding" (logs, `ca00643` and `f9a6f57`); the case file of 46471276276 names "CPU trap drift" on CPU 0 and CPU 2 for M6 (both models) and on CPU 0 for M7 [F]. |
 | V4 | **Holds.** W21: M6 (both models) and M7 "SID 8: DMA VMID drift" [F]; the values (0xc1 against 0xc0) follow from the patch and the unit test's text [I]. |
-| V5 | **Holds.** Blind H4: M6 (both models) and M7 "SID 8: DMA VMID shared" [F]. The open part: M7 sees the CPU BL31 interrupted, here CPU 0 (H10's M7 finding names CPU 0 in the same run) [F]. |
+| V5 | **Holds.** Blind H4: M6 and M7 "finding" (logs); "SID 8: DMA VMID shared" in the case file of 46471276276 [F]. The open part is answered by the TF-A patch: it arms the Secure timer in `bl31_plat_runtime_setup`, which TF-A runs once, on the cold-boot CPU, so M7 always reads CPU 0's registers [F, from the patch and TF-A's cold-boot path]. M7's rules T and S2 therefore never see a CPU of partition 2; that is a limit of M7, not of this case. |
 | V6 | **Holds.** Blind H8 passes every method [F]. |
-| V7 | **Holds.** Of 99 cases, 2 change verdict, both in M6 and M7 from pass to finding: C2-W21 ("DMA VMID drift", S1) and C2-V3-S9 ("DMA VMID shared", S2: v3's S9 was the case that first showed the DMA VMID blind spot) [F]. No verdict of M1 to M4 changes. Four cases that were findings already (C2-R11, R13, R31, R37) gain "CPU trap drift" on CPU 2, where they already had "CPU assignment drift" and "CPU stage-2 drift": CPU 2 never ran HAVEN's set-up, so its HCR_EL2 is the reset value [F, I for the cause]. M6 tally over the 99: pass 50, finding 43, error 6 (v19) against 48, 45, 6 (v20); M7: 53, 40, 6 against 51, 42, 6 [F]. The frozen campaign's figures stay as recorded. |
+| V7 | **Holds.** Of 99 cases, 2 change verdict, both in M6 and M7 from pass to finding: C2-W21 ("DMA VMID drift", S1) and C2-V3-S9 ("DMA VMID shared", S2; v3's S9 first showed this blind spot) [F]. No verdict of M1 to M4 changes. Four cases that were findings already (C2-R11, R13, R31, R37) gain "CPU trap drift" on CPU 2 in M6, all four bits, M7 unchanged; they already had "CPU assignment drift" and "CPU stage-2 drift" there: CPU 2 never ran HAVEN's set-up, so its HCR_EL2 is the reset value [F, I for the cause]. One evidence change is not v20's: C2-W32's M6 lost "CPU 2 PPI 27: missing interrupt binding" on both models while M7 kept it, verdict unchanged; a timing difference like the PPI 26 window [I]. Tallies over the 99: M6 pass 50, finding 43, error 6 (v19) against 48, 45, 6 (v20); M7 53, 40, 6 against 51, 42, 6; the six errors are the same cases [F]. Left out of both runs: C2-R14, C2-R36, C2-R42 and C3-H4, as B1's record listed them; R42 does in fact apply (`run_case.py` falls back to `patch -p1`, which applies it with fuzz), so leaving it out was not needed, but it was left out of both sides [F]. The frozen campaign's figures stay as recorded. |
 | V8 | **Holds.** M6 median 1.1 s (v19, 98 runs) against 1.2 s (v20, 98 runs) [F]. |
-| V9 | **Holds.** Trusted code: +2 code lines (`const uint16_t *const hv_smmu_ste_vmid = smmu.ste_vmid;` in `smmu_v3.c`, its `extern` in `asm/smmu.h`), +7 physical lines with comments [F; `cloc` was not available where this was counted, `tcb-loc.sh` falls back to `wc -l`: 12087 to 12094]. |
+| V9 | **Holds in code lines, not in the script's count.** +2 code lines (the pointer in `smmu_v3.c`, its `extern` in `asm/smmu.h`); `tools/scripts/tcb-loc.sh` gives +7 (12087 to 12094), because without `cloc` it falls back to `wc -l` and counts the comments [F]. The expectation was written for the replaced offset check (below). |
 
-**The blind cases under v20 [F].** Read-back (M6 and M7) now finds 9 of
-the 10 (95 %: 55.5 % to 99.7 %), against 7 under v19; the miss is H8.
-The three disagreements in 46476417331 are the blind agent's M1
+**The blind cases under v20 [F].** Read-back (M6 and M7) finds 9 of the 10
+(Clopper-Pearson 95 %: 55.5 % to 99.7 %), against 7 under v19; the miss
+is H8. This is not a blind result: v20's rules were written for H4 and H10
+after the cases were opened, so the two new detections are by
+construction. The blind figure stays 7 of 10 (`c3/README.md`). The three
+disagreements in 46476417331 and 46683332242 are the blind agent's M1
 expectations for H1, H3 and H5, as in the blind run.
 
 **A deviation from the design [F].** The design pinned `ste_vmid`'s
@@ -147,11 +157,53 @@ method reported a build failure where v19 saw a pass. HAVEN now exports
 a constant pointer to the array, `hv_smmu_ste_vmid`, which read-back
 finds by symbol, whatever the layout (`ca00643`); the struct and its uses
 are unchanged, so the case patches that touch them (R10, R45) still
-apply. All runs above are at `ca00643`; the first runs at `f926c72` are
-superseded. That first v19 baseline (46471290387) also lost 14 cases:
-`run_case.py` stops a shard at the first patch that does not apply, so
-the baseline was rerun with the 99-case file.
+apply. What this changes:
 
-**Not shown here:** the M7 evidence for S2 when the interrupted CPU is
-not partition 1's; and HCR_EL2 bits outside the four (TACR, TIDCP), left
-as a board question.
+- a new exported global in trusted code, which the approved design did
+  not have (HAVEN never reads it; it adds no run-time behaviour) [F];
+  the owner has not seen it before this record;
+- S1 is skipped, with an observation in `readback.json`, for any image
+  without `hv_smmu_ste_vmid`: every build before `ca00643`, where the
+  design said "without the `smmu` symbol" [F];
+- nothing pins the element type (16-bit) or the count (256,
+  `SMMU_MAX_STREAMS`) any more: read-back assumes both; a HAVEN with more
+  streams would give "HAVEN records none" for streams 256 and above [F];
+- a pointer leading outside HAVEN's image skips S1 with an observation
+  (`f9a6f57`, after the review) [F].
+
+The runs above are at `ca00643` and `f9a6f57`; the first runs at
+`f926c72` are superseded, except as the source of the held-out evidence
+details and of B1's baseline (V2). That first v19 baseline (46471290387)
+also lost 14 cases: `run_case.py` stops a shard at the first patch that
+does not apply, so the baseline was rerun with the 99-case file.
+
+**Limits.** M7 checks rules T and S2 on CPU 0 only (V5). HCR_EL2 bits
+outside the four (TACR, TIDCP) are left as a board question. Two risks
+for later campaigns [I]: a random mutation of `smmu_v3.c` can now hit the
+pointer line, which read-back would report as DMA VMID drift; and M7's
+dump is not atomic while `ste_write_s2` writes the STE before
+`ste_vmid`, so a dump in the middle of an STE change could give a false
+S1 finding (no STE changes after boot in scenario 1).
+
+## Independent review (2026-12-01)
+
+A read-only agent that had not seen the work checked the first version of
+this section and the code against the runs' job logs (it re-parsed all
+seven), the tests and the source. Every verdict, tally, median, test
+count and line count matched. Its points, all applied above:
+
+1. The held-out cases' logs carry verdicts only: their evidence details
+   are now cited from the case files of the first run.
+2. V5's "CPU 0" was argued from another case; the TF-A patch shows M7
+   always reads CPU 0, a stated limit now.
+3. "9 of 10" is not a blind rate: said so; the interval is labelled.
+4. V2 now says which controls exercise S1 and S2, and that B1's baseline
+   is M6 at `f926c72` only.
+5. V9 holds in code lines, not in the script's count.
+6. V7 now names the four cases left out, the M6-only gains, and C2-W32's
+   evidence change.
+7. The deviation now lists the exported global, the S1 skip, the unpinned
+   type and count, and that the owner has not approved the global.
+8. Code: the pointer's target is bounds-checked; the reason S1 is skipped
+   is kept in `readback.json`; the `extern` moved out of the command-field
+   block (`f9a6f57`).
