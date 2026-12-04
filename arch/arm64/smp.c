@@ -22,6 +22,11 @@
 
 volatile uint32_t hv_cpu_state[HV_MAX_CPUS];
 volatile uint32_t hv_cpu_go[HV_MAX_CPUS];
+/* Why a CPU's set-up failed (HV_CPU_FAIL_*), written by that CPU before
+ * its state word says FAILED (docs/methodology/stage2/20261203-failed-setup-report/). */
+volatile uint32_t hv_cpu_fail[HV_MAX_CPUS];
+_Static_assert(HV_CPU_FAIL_IRQ == 1U && HV_CPU_FAIL_BUDGET == 2U,
+	       "src/core/partition.c's PART_FAIL_IRQ and PART_FAIL_BUDGET");
 
 static uint64_t counter(void)
 {
@@ -31,26 +36,46 @@ static uint64_t counter(void)
 	return v;
 }
 
-int hv_arch_cpu_wait_ready(uint32_t cpu, uint64_t timeout_us)
+int hv_arch_cpu_wait_ready(uint32_t cpu, uint32_t *reason, uint64_t timeout_us)
 {
 	uint64_t freq = read_sysreg(cntfrq_el0);
 	uint64_t ticks = (freq / 1000000U) * timeout_us;
 	uint64_t start = counter();
 	uint32_t answer = HV_CPU_ABORT;
+	int failed = 0;
 
 	if (cpu == 0U || cpu >= HV_MAX_CPUS || cpu >= hv_cpu_count)
 		return 0;
 
 	while (counter() - start < ticks) {
-		if (__atomic_load_n(&hv_cpu_state[cpu], __ATOMIC_ACQUIRE) ==
-		    HV_CPU_READY) {
+		uint32_t state =
+			__atomic_load_n(&hv_cpu_state[cpu], __ATOMIC_ACQUIRE);
+
+		if (state == HV_CPU_READY) {
 			answer = HV_CPU_GO;
+			break;
+		}
+		if (state == HV_CPU_FAILED) {
+			failed = 1;
+			if (reason)
+				*reason = hv_cpu_fail[cpu];
 			break;
 		}
 	}
 	__atomic_store_n(&hv_cpu_go[cpu], answer, __ATOMIC_RELEASE);
 	__asm__ volatile("dsb ish\n\tsev" ::: "memory");
+	if (failed)
+		return -1;
 	return answer == HV_CPU_GO;
+}
+
+void hv_arch_cpu_report_failed(uint32_t cpu, uint32_t reason)
+{
+	if (cpu == 0U || cpu >= HV_MAX_CPUS)
+		return;
+	hv_cpu_fail[cpu] = reason;
+	__atomic_store_n(&hv_cpu_state[cpu], HV_CPU_FAILED, __ATOMIC_RELEASE);
+	__asm__ volatile("dsb ish\n\tsev" ::: "memory");
 }
 
 int hv_arch_cpu_report_ready(uint32_t cpu)
@@ -99,7 +124,9 @@ void hv_arch_cpu_off_self(uint32_t cpu)
 }
 
 /* Primary, before switching `cpu` on (again): wait up to timeout_us for its
- * state word to say OFF, then reset the answer word. 1 if it may start. */
+ * state word to say OFF, then reset the answer word. 1 if it may start, 0
+ * if it is not off in time, -1 at once if its set-up failed earlier (it is
+ * parked for good; 20261203-failed-setup-report, review point 3). */
 int hv_arch_cpu_prepare_start(uint32_t cpu, uint64_t timeout_us)
 {
 	uint64_t ticks = (read_sysreg(cntfrq_el0) / 1000000U) * timeout_us;
@@ -107,10 +134,17 @@ int hv_arch_cpu_prepare_start(uint32_t cpu, uint64_t timeout_us)
 
 	if (cpu == 0U || cpu >= HV_MAX_CPUS || cpu >= hv_cpu_count)
 		return 0;
-	while (__atomic_load_n(&hv_cpu_state[cpu], __ATOMIC_ACQUIRE) !=
-	       HV_CPU_OFF)
+	for (;;) {
+		uint32_t state =
+			__atomic_load_n(&hv_cpu_state[cpu], __ATOMIC_ACQUIRE);
+
+		if (state == HV_CPU_OFF)
+			break;
+		if (state == HV_CPU_FAILED)
+			return -1;
 		if (counter() - start >= ticks)
 			return 0;
+	}
 	__atomic_store_n(&hv_cpu_go[cpu], HV_CPU_WAIT, __ATOMIC_RELEASE);
 	return 1;
 }
