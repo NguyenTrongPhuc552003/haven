@@ -1,6 +1,7 @@
 # Read-back v21: interrupts left enabled on a CPU that runs no partition (design)
 
-**Status:** design and expectations, 2026-12-03, before any code.
+**Status:** design and expectations 2026-12-03, before any code (#252);
+results 2026-12-03; independent review and v21a 2026-12-04, below.
 Owner-approved as a next step of `../20261201-ready-after-setup/`
 ("Approve", 2026-12-03).
 
@@ -68,3 +69,52 @@ read-back over the failed-setup-report code; not for merge).
 What v21 adds: the parked CPUs of the ready-after-setup and
 failed-setup-report work now show the interrupt they keep enabled, and no
 control or the 99 cases changed verdict.
+
+## Independent review (2026-12-04)
+
+A read-only agent that had not seen the work reviewed the code and this
+record and recounted W2 to W6 from the job logs; its counts agree, and it
+found the design rows byte-identical to #252 (nothing changed after the
+fact). No blocker. Its points, and what is done:
+
+| # | Point | Done |
+| - | - | - |
+| 1 | on a CPU that P judges, `compare_gic` still reports each granted PPI that is **disabled** as "missing interrupt binding", and P each one **enabled** as "stale": every granted PPI there is a finding whatever its state, and the clean state (all off) still has findings (W3 shows both, PPI 26 missing and PPI 27 stale) | v21a: on a CPU P judges, `compare_gic` no longer reports missing bindings; P is the rule there |
+| 2 | P fires only where `compare_cpus` already reports the CPU's assignment drift, so it cannot change a verdict; W2's and W5's "no verdict changed" hold by construction | stated below: P is diagnostic detail on a CPU already found, not a new detection |
+| 3 | the maintenance PPI (25, enabled by `hv_arch_phys_irq_cpu_init` before a park) is judged by no rule on a parked CPU: P reads `ppis` and `haven_ppis` only, and `compare_gic` exempts it | v21a: P also judges `maintenance_ppi` |
+| 4 | "runs no partition" means HAVEN's table says 0; a CPU stopped by `HV_REQ_STOP` or a panicked CPU keeps its entry and P does not judge it | stated below as a limit |
+| 5 | W3 and W4 ran on the failed-setup-report branch before its review changes and merge (`1a0763e` stacks v21 on `5505a35`), against this design's "after the change merges"; the B1 baseline too | recorded as a deviation; rerun at `main` with #251 (v21a's rows) |
+| 6 | W4's F3 probe refutes the design's "[I: the replay enabled it]" and the Why's "enabled by the replay": PPI 27 was enabled without the replay. That CPU 0's enable survives CPU_ON was seen only under QEMU's built-in PSCI | withdrawn below; the claim is limited to QEMU's PSCI |
+| 7 | tests missing: a parked CPU 0, the maintenance PPI, P together with `compare_gic`, waiting as `compare_cpus` decides it, `served` shorter than the GIC's CPUs, a CPU running the wrong partition | v21a adds them |
+| 8 | W6: "does not hold" is right; the reading is fair but under-evidenced: P's cost measured directly is about 2.5 us a call; S1's six controls had M6 medians of 0.8, 1.3, 1.3 and 0.8 s in four runs (47118859379, 47121273440, 47132202369, 47133820788), so CI's run-to-run spread is larger than the 0.1 s bound, which also equals the summary's display resolution | the cost is measured in v21a (A6); the bound's lesson recorded |
+| 9 | nits: the status line; W2's "waiting CPU, not judged" is from the code [I], not [F]; 25 runs of a deterministic QEMU are not 25 independent samples; a CPU between CPU_ON and its table entry could read as "stale" when it is "not yet" (an early read point only, where drift fires too) | done; the last two stated as limits |
+
+**Corrections to the results above.** W2's `linux3` sentence: N3-W3's
+CPU 3 is a waiting CPU and not judged [I, from the code]. W4: the
+design's "[I: the replay enabled it]" and the Why's "enabled by the
+replay" are withdrawn: with the replay seeded to fail, PPI 27 was enabled
+on CPU 3 all the same, so it was enabled before (CPU 0 enables B's PPIs on
+CPU 3 before CPU_ON) and kept by QEMU's built-in PSCI [F for QEMU's PSCI;
+TF-A's power-on path not run]. The results of W3, W4 and the B1 baseline
+were taken on the failed-setup-report branch before its review changes
+(a deviation from "after the change merges").
+
+**What v21 is, after the review.** Rule P cannot change a verdict: it
+fires only on a CPU whose assignment drift `compare_cpus` already reports.
+It says what that CPU kept enabled. "Runs no partition" means HAVEN's
+table entry is 0; a CPU stopped by request or by a panic keeps its entry
+and is not judged.
+
+### v21a: expectations, before its code
+
+Changes: on a CPU P judges, `compare_gic` stops reporting missing
+bindings; P also judges `maintenance_ppi`; the tests of point 7.
+
+| Row | Check | Expected |
+| - | - | - |
+| A1 | unit tests | the new tests pass (a parked CPU 0, the maintenance PPI, P with `compare_gic` on a parked CPU: no "missing", the waiting set from `compare_cpus`, `served` shorter than the GIC's CPUs, a CPU running the wrong partition: drift, not P); every existing read-back test passes |
+| A2 | the controls of W2 (scenario 1's six, scenario 2's three, `linux3`, B1's b2 baseline at `main`) | as W2: no finding from P; verdicts as before |
+| A3 | the failed-setup probes at `main` with v21a: delay-2s-parked (F4), fail3-budget (F2), fail3-irq (F3), 25 each | in 25 of 25 of each: CPU 3's assignment drift and "CPU 3 PPI 27 ... stale interrupt binding"; no "CPU 3 PPI 26 ... missing interrupt binding" any more; "CPU 3 PPI 25 ... stale" where the maintenance PPI was left enabled, which `hv_arch_phys_irq_cpu_init` does before each of these parks [I: from the code, the bit not yet read] |
+| A4 | scenario 1's 99 cases, v20 (`main`) against v21a | no verdict of any method changes [I, by construction: point 2]; findings of class "missing interrupt binding" disappear only on CPUs that also have assignment drift |
+| A5 | trusted code | 0 lines |
+| A6 | P's cost | measured locally with `timeit` on B1's four CPUs: under 10 us a call; no CI timing row (CI's spread is wider than the effect) |
