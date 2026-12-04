@@ -25,6 +25,11 @@
 #define HV_CPU_OFF 0U
 #define HV_CPU_ENTERED 1U /* secondary_entry found its index */
 #define HV_CPU_READY 2U /* per-CPU EL2 setup done, waiting for go */
+#define HV_CPU_FAILED 3U /* set-up failed; reason in hv_cpu_fail[] */
+
+/* Why a set-up failed (hv_cpu_fail[]), written by that CPU. */
+#define HV_CPU_FAIL_IRQ 1U /* interrupt replay (hv_irq_cpu_online) */
+#define HV_CPU_FAIL_BUDGET 2U /* budget start (hv_arch_budget_start) */
 
 /* Primary's answer (hv_cpu_go[]), written by the boot CPU. */
 #define HV_CPU_WAIT 0U
@@ -48,8 +53,11 @@ uint64_t hv_arch_logical_mpidr(uint32_t cpu);
 
 /* Primary: wait up to timeout_us for cpu to report ready, then tell it to
  * go (returns 1) or to park (returns 0).  A CPU that reports later sees
- * the abort and parks. */
-int hv_arch_cpu_wait_ready(uint32_t cpu, uint64_t timeout_us);
+ * the abort and parks.  A CPU that reports a failed set-up ends the wait
+ * at once: -1, and *reason (if not NULL) says why (HV_CPU_FAIL_*). */
+int hv_arch_cpu_wait_ready(uint32_t cpu, uint32_t *reason, uint64_t timeout_us);
+/* Secondary: report a failed set-up (HV_CPU_FAIL_*); the caller parks. */
+void hv_arch_cpu_report_failed(uint32_t cpu, uint32_t reason);
 /* Secondary: report ready and wait for the primary's answer; returns 1 to
  * go, 0 to park. */
 int hv_arch_cpu_report_ready(uint32_t cpu);
