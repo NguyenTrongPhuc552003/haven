@@ -118,3 +118,30 @@ bindings; P also judges `maintenance_ppi`; the tests of point 7.
 | A4 | scenario 1's 99 cases, v20 (`main`) against v21a | no verdict of any method changes [I, by construction: point 2]; findings of class "missing interrupt binding" disappear only on CPUs that also have assignment drift |
 | A5 | trusted code | 0 lines |
 | A6 | P's cost | measured locally with `timeit` on B1's four CPUs: under 10 us a call; no CI timing row (CI's spread is wider than the effect) |
+
+### v21a: results (2026-12-05)
+
+Code at `c5ba594` (`feat/readback-v21` with `main` at `90c33dd` merged
+in, so with the failed-setup report). Campaign runs at `c5ba594`:
+scenario 1's six controls 47374756083, scenario 2's three 47374762613,
+`linux3` 47374768044, the 99 cases of `v20-s1.json` 47374773317 against
+the same file at `main` (`90c33dd`, read-back v20) 47374778971, started
+within seconds of each other. Probes: run 47374757519 on
+`probe/readback-v21` at `e4047c7` (`c5ba594` plus the probe workflow;
+each job logs the commit it built).
+
+| Row | Result |
+| - | - |
+| A1 | **Holds.** 8 new tests in `test_v21.py` (16 there in all); the whole read-back suite, 126 tests, passes (12 skipped without `dtc`) [F]. |
+| A2 | **Holds.** Scenario 1's six and scenario 2's three: 0 disagreements, no finding; `linux3`: 0 disagreements (with #249's amended N3-W1), the three controls without a finding; B1's b2 baseline: 25 of 25 exit 0, no finding, both B budgets active [F]. |
+| A3 | **Holds**, the open part now observed. delay-2s-parked, fail3-budget and fail3-irq, 25 of 25 each: exactly CPU 3's assignment drift, "CPU 3 PPI 25 ... stale interrupt binding" and "CPU 3 PPI 27 ... stale interrupt binding"; no "CPU 3 PPI 26 ... missing" any more [F]. The maintenance PPI was left enabled on CPU 3 in all three, including when the replay was made to fail [F]. |
+| A4 | **Holds.** No verdict of any method changes over the 99 cases (M6 48 pass, 45 finding, 6 error; M7 51, 42, 6 in both runs; the same three disagreements, v20's) [F]. Per-case findings from the job logs: in five cases (C2-R11, R13, R31, R32, R37) "CPU 0 PPI 26" and "CPU 2 PPI 26 ... missing interrupt binding" are gone and "CPU 0 PPI 25 ... stale interrupt binding" is new; in each, CPUs 0 and 2 have assignment drift; nothing else changed in any case [F]. One "CPU 2 PPI 27 ... missing interrupt binding" stays in those cases: it is the v19 rule on HAVEN's ownership table (the table holds no owner), not the GIC's enable bit, so it is a different check and is kept [F, `compare_ownership`]. |
+| A5 | **Holds.** No change outside `tools/readback/` and this record [F]. |
+| A6 | **Holds.** With `timeit` over 100000 calls on B1's four CPUs (Python 3.13, x86-64, this session's container): `compare_parked` 3.2 us a call, `drop_missing_on` 1.0 us [F]. M6's median over the 99 was 0.8 s in both runs this time (1.3 against 1.0 s in W6), which fits CI's run-to-run spread as the reason for W6 [I]. |
+
+What v21a changes in practice: on a CPU that runs no partition, every
+granted PPI is now judged once, by rule P: the clean state (all off) has
+no finding from the GIC there, and anything left on, the maintenance
+interrupt included, is named. Limits, as recorded above: P judges only
+CPUs whose table entry is 0; it fires only where assignment drift fires;
+its QEMU observations are under QEMU's built-in PSCI.
