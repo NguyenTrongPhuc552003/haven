@@ -1,6 +1,7 @@
 # A partition stops as a whole (design)
 
-**Status:** design and expectations, 2026-12-05, before code.
+**Status:** design and expectations, 2026-12-05, before code; review,
+v2, v2a and results added the same day (below).
 Owner-approved 2026-12-05: "the remaining multi-vCPU limits" after the R1
 demo path. Labels: **[F]** fact, **[I]** inference, **[P]** proposal,
 **[?]** open.
@@ -165,3 +166,55 @@ results so far. No blocker. What was found and what is done:
 | - | - | - |
 | Q2a | `abort0-early` at v2a | CPUs 2 and 3 `stopped` in 25 of 25 and no finding |
 | Q3a to Q6a | as Q3 to Q6, at v2a | as there |
+
+## Results (2026-12-05, v2a at `d760376`)
+
+Probes: run 47479675439 on `probe/partition-stop` at `80dfa27` (v2a plus
+the probe workflow; `off1-main` built the merge base `2a620b5`), 25 runs
+per variant, read at the 12 s time limit. A row counts a run only if the
+UART has its expected stop line or the states show it; where partition
+A's own output interleaved with HAVEN's lines, the line is not readable
+and the run is counted by its states [F]. Campaign at `d760376`:
+47479731137 (scenario 1's six controls), 47479732823 (scenario 2's
+three), 47479734869 (`linux3`), 47479736609 (the 99 cases of
+`v20-s1.json`), against the runs at `6cf7c93` named in
+`../20261205-cpu-state/` (47469986718, 47469988582, 47469990627,
+47469992828). Evidence for deviation 1 is run 47476446432 at `3ab8f15`;
+for deviations 2 and 3, run 47478927549 at `f1b4768`.
+
+| Row | Result |
+| - | - |
+| P1, Q1 | **Holds.** Host tests pass (33), with the peer-mask cases including a table wider than 32 CPUs; the ARM64 build, both QEMU boots, the Linux job and the quality gate pass on #262 [F]. |
+| P2, Q3 | **Holds.** `off1`: CPUs 2 and 3 `stopped`, CPU 3's "partition stopped by PSCI OFF" and CPU 2's "partition stopped by its vCPU on another CPU; CPU 2 parked" in 25 of 25; CPU 0 `running`, CPU 1 `off` as in `off1-main`; no finding, exit 0 [F]. |
+| P3, Q3 | **Holds.** `abort0`: the abort line on CPU 2 and the peer line on CPU 3, both `stopped`, 25 of 25, no finding [F]. |
+| P4, Q4 | **Holds.** `off-both`: both `stopped` in 25 of 25, no "did not stop" line in any. In 17 of the 25 both CPUs printed their own "partition stopped by PSCI OFF", so the two stops overlapped; in 8 one CPU stopped the other first [F]. |
+| Q5 | **Holds.** `off-both-nomark` (v2a without the self-mark): the same split, 17 overlapping and 8 not; "did not stop within 100 ms" in all 17 overlapping runs and in none of the 8 [F]. The self-mark is what keeps two stopping CPUs from waiting out each other's deadline. |
+| P5 | **Holds.** `off1-main`: CPU 3 `stopped`, CPU 2 `running`, 25 of 25: the limit as recorded before [F]. |
+| Q2a | **Holds.** `abort0-early` (the abort in guest B's first C call): CPUs 2 and 3 `stopped` in 25 of 25, no finding, exit 0 [F]. CPU 3 took the stop request in 16 runs and parked in set-up ("partition stopping; CPU 3 parked in set-up") in 1; in 8 its line is not readable (partition A prints its boot output at that moment) [F]. In v2, before deviation 2's fix, the set-up park came in 7 of 25 [F]: the window the review named is real. |
+| P6 | **Holds.** The Linux job prints the same result lines as on `main` (N = 2 OK, 5 markers; N = 3 OK, 6 markers; 7 markers) [F]. |
+| P7, Q6 | **Holds, with one designed change.** 0 disagreements with the expectations in all four runs [F]. The controls and scenario 2: the verdicts and findings of `6cf7c93` case for case [F]. The 99 cases: no verdict changes; finding lines differ only in C2-W12r and C3-H1, whose findings are build-log lines in another build order [F]. `linux3`: N3-W2's M5 goes from pass to error ("no demand printed") and its M2 finding from "failed to come online" to the missing hot-plug and demand lines [F]. N3-W2 runs A's third vCPU on B's stage-2 tables; its stage-2 instruction abort used to park that CPU while Linux booted on with two CPUs; it now stops partition A, so the boot never reaches KDAL's demand [I, from the case and the M2 lines]. That is the containment this record set out to add; M5 is not in `n3.json`'s expectations. C2-R20 (the review's point 8) keeps its verdict [F]. |
+| P8 | **Does not hold as written.** v1 over `2a620b5`: +49 and -18 code lines (net +31) against +10 to +40 [F]. |
+| Q7 | **Does not hold as written.** v2a over v1: +47 and -22 (net +25) against +15 to +35; v2a over `2a620b5`: +77 and -21, net +56 [F]. The net counts are inside both ranges; the added counts are not. |
+
+### What this changes
+
+- A partition now stops on every CPU it runs on, for A and B, from every
+  stop path, and a CPU still in set-up cannot slip past the stop (Q2a).
+  "Partition stopped" in HAVEN's log is now true for multi-CPU partitions.
+- In the campaign, a stage-2 instruction abort on one of Linux's vCPUs
+  ends the whole Linux partition (N3-W2). Methods that read Linux's later
+  output (M5) then report an error instead of a pass.
+- Two habits are written down as patterns in the records: a weak hook
+  can be NULL without a word (deviation 1), and a probe needs its
+  negative control to show a mechanism works (Q5).
+
+### Limits known now (after the results)
+
+- A peer in the middle of CPU_OFF can give a false "did not stop" and keep
+  a STOP request past its reset (review 5); it matters once SYSTEM_RESET
+  restarts a partition.
+- One deadline per peer in turn (deviation 4).
+- The log does not name the CPUs a stop covered, and the abort path does
+  not print the interrupt report the PSCI path prints (review 7).
+- HAVEN's lines interleave with a guest's direct UART output, so a probe
+  cannot always read them; the states are the reliable evidence.
