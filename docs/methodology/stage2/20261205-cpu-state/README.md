@@ -102,12 +102,63 @@ that does not hold is recorded before anything changes.
 
 1. **The symbol is `hv_cpu_lifecycle`, not `hv_cpu_state`.** The first
    build failed to link: `arch/arm64/smp.c` already exports
-   `hv_cpu_state[]`, the ready/GO/ABORT/FAILED handshake word that both
-   the primary and the secondary write. The two words stay separate: the
-   handshake has two writers and lives only for the start-up, the
-   lifecycle state has one writer and lasts. Whether they should become
-   one word is a question for the review.
+   `hv_cpu_state[]`, the start-up handshake word (ENTERED, READY, FAILED,
+   OFF; written by the secondary itself, in `boot.S` and `smp.c`, while
+   the primary answers in `hv_cpu_go[]`; `hv_arch_cpu_prepare_start`
+   reads it to refuse a restart). The first version of this deviation said
+   both CPUs write it; the review corrected that (point 4 below).
 2. **C4's probe uses the stop-request path**, not a stage-2 instruction
    abort: CPU 2's first physical interrupt carries a stop request
    (`take_requests`), which reaches `STOPPED` reliably; the stage-2 abort
    writer is checked by reading the code only.
+3. **CPU 0's SETUP is written in `haven_init`**, at the first point that
+   knows the CPU number, not in `partitions_launch` as the design said: an
+   earlier write covers more of CPU 0's set-up.
+4. **C5's probe panics at CPU 2's first budget expiry**, not at "the first
+   exception it takes from partition B": the expiry interrupt comes from
+   partition B's time on CPU 2 and is deterministic.
+
+## Independent review (2026-12-05)
+
+A read-only agent that had not seen the work reviewed the code, the record
+and the probe logs; its recount agrees with the probe results below. No
+blocker in the code. Its points, and what is done:
+
+| # | Point | Done |
+| - | - | - |
+| 1 | C2 and C6 cannot be written until their campaign runs finish | the results wait for them |
+| 2 | stop2 run 17 read back while CPU 0 was still setting up: "CPU 0: CPU assignment drift" and "CPU 0 PPI 26: missing interrupt binding" | reported under C4. The older rules stay as they are for a CPU in SETUP: a CPU still setting up at the read point is not serving its grant then, and silencing them would hide a CPU that hangs in set-up [I]. The drift now names the state |
+| 3 | C5: two v21a runs triggered on the time limit (interleaved UART); the probe's panic point differs from the design | counts split by trigger in C5; deviation 4 |
+| 4 | deviation 1's reasoning was wrong; consider folding the handshake values into the lifecycle word; `HV_CPU_OFF` and `HV_CPU_STATE_OFF` are both 0 with different meanings | deviation 1 rewritten. Kept as two words, decided: the handshake is a protocol between two CPUs with its own readers (`prepare_start`, the primary's wait), the lifecycle word an observation for read-back; folding them would put read-back's needs into the start-up protocol. The distinct prefixes stay; the header says which is which |
+| 5 | the EL2 FATAL path writes HALTED after its UART output, so a fault there loses it | v22a: written first, as in `hv_panic` |
+| 6 | the drift-detail rewrite is inline in `main()` and untested; `STATE_*` and `CPU_STATE` are not tied; an image without the word is untested | v22a: `compare_cpus` takes the states and names them; the constants come from one table; tests for both and for a missing symbol |
+| 7 | OFF also covers a CPU parked in `boot.S` (not at EL2) and one between firmware CPU_ON and C entry; GUEST_OFF stays until a restarted vCPU writes SETUP; PARKED at a refused CPU_OFF differs from a failed set-up | recorded as limits below |
+| 8 | `hv_partition_vcpu_off` clears the table before writing GUEST_OFF, so a snapshot between them makes K fire; P's waiting exemption comment is narrower than the code | v22a: GUEST_OFF first; the comment says what the code does |
+| 9 | a halted CPU that is not granted gives no finding at all | v22a: an observation line |
+| 10 | on hardware, a debugger's memory port may not see dirty cache lines: release stores suffice in QEMU only | recorded as a limit for G3 (the board), with `cpu_partition` |
+| 11 | rework to expect: SYSTEM_RESET restart (the `.bss` clear zeroes other CPUs' words), CPU hotplug (a path from STOPPED or PARKED back to OFF) | recorded as limits |
+| 12 | covered and correct: every entry, park and stop path, `take_requests` (STOPPED before `cpu_stopped`), `hv_panic`, SError via `hv_fatal_exception`, nothing before `.bss`, the boot profiles, the header test, C3 | none |
+| 13 | C7's counting method; CPU 0's SETUP in `haven_init` unrecorded; C4's stage-2 abort path only read | C7 states the method; deviation 3; C4 as recorded |
+
+### v22a: expectations, before its code
+
+| Row | Check | Expected |
+| - | - | - |
+| D1 | unit tests | new tests pass: drift detail names the state (through `compare_cpus`), constants from one table, an image without `hv_cpu_lifecycle` (None, no finding), a halted CPU that is not granted (observation, no finding); every read-back and host test passes |
+| D2 | the probes of C2 to C5 again at v22a, 25 each | as C2 to C5 at `22afbfc`, case for case: b2 clean and running; F2, F3, F4 PARKED with drift, PPI 25 and PPI 27 stale; stop2 STOPPED with no finding for CPU 2; halt2 H and P for CPU 2, v21a nothing |
+| D3 | the controls (scenario 1's six, scenario 2's three, `linux3`) and the 99 cases at v22a | the verdicts of the runs at `22afbfc`, case for case; 0 disagreements against the amended `v20-s1.json` (#255) except where those runs differ from the v21a baseline, which is named |
+| D4 | trusted code over `22afbfc` | +5 to +15 lines (the reorderings and the observation's path are in read-back) |
+
+## Limits known now (after the review)
+
+- OFF also describes a CPU that `boot.S` parks because it is not at EL2,
+  and one between the firmware's CPU_ON and its C entry.
+- After CPU_ON restarts a vCPU switched off by its guest, the word reads
+  GUEST_OFF until the CPU writes SETUP (the first statement of its set-up).
+- PARKED covers a failed set-up, an ABORT, and a firmware that refused
+  the guest's CPU_OFF.
+- On the board, a debugger may read stale words unless the terminal
+  transitions clean their cache line (`dc civac`); QEMU reads memory
+  directly. The same holds for `cpu_partition` (G3).
+- A SYSTEM_RESET restart, when it exists, must not clear the other CPUs'
+  words; CPU hotplug needs a path from STOPPED or PARKED back to OFF.
