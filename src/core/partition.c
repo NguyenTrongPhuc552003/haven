@@ -932,7 +932,8 @@ static void part_stop_if_stopping(hv_u32 partition)
 	if (partition >= PART_MAX_ID ||
 	    __atomic_load_n(&part_stopping[partition], __ATOMIC_SEQ_CST) == 0U)
 		return;
-	hv_arch_budget_stop(cpu);
+	/* The budget stays on, as on every other stop path: a stopped CPU
+	 * looks the same to read-back whichever path stopped it. */
 	hv_printk("HAVEN: partition stopping; CPU %u parked in set-up\n",
 		  (unsigned)cpu);
 	hv_arch_set_cpu_state(HV_CPU_STATE_STOPPED);
