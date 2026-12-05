@@ -1,6 +1,5 @@
-# GitHub Actions. Host unit tests on Linux, macOS and Windows (Windows is
-# experimental: reported, not yet required); the ARM64 build, QEMU boot and
-# partition checks on Linux.
+# GitHub Actions. Host unit tests on Linux and Windows (macOS daily, in
+# macos.yml); the ARM64 build, QEMU boot and partition checks on Linux.
 name: ci
 
 on:
@@ -39,6 +38,11 @@ jobs:
             echo "code=true" | tee -a "$GITHUB_OUTPUT"
           fi
 
+  # macOS is not here: GitHub's hosted macOS arm64 runners often never take
+  # the job ("not acquired by Runner of type hosted even after multiple
+  # attempts", with a capacity notice), which cancelled the required check
+  # on main and on pull requests. macOS runs daily instead (macos.yml),
+  # from the same steps (host-tests.yml).
   host-tests:
     name: host unit tests (${{ matrix.os }})
     needs: changes
@@ -46,42 +50,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    # the job name keeps the label the protection rule requires; the Linux runner
-    # is pinned to 24.04 (ubuntu-latest moved to 26.04, see the commit message)
-    runs-on: ${{ matrix.os == 'ubuntu-latest' && 'ubuntu-24.04' || matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install build tools (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get -o Acquire::Retries=5 update -qq
-          sudo apt-get -o Acquire::Retries=5 install -y -qq --no-install-recommends cmake ninja-build gcc
-      - name: Install build tools (macOS)
-        if: runner.os == 'macOS'
-        run: brew install ninja
-      - name: Install build tools (Windows)
-        if: runner.os == 'Windows'
-        run: choco install ninja -y
-      - name: Configure and build
-        run: |
-          cmake --preset host-tests
-          cmake --build build-host
-      # bench_temporal_isolation has a known, undiagnosed timeout (recorded in
-      # the Stage 1 evidence); it is excluded here until it is fixed.
-      - name: Run tests
-        run: ctest --test-dir build-host --output-on-failure --timeout 60 -E bench_temporal_isolation
-      - name: Read-back grant formats and demand check (Python)
-        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -m unittest discover -s tools/readback -p "test_*.py" -v
-      - name: Firmware image scanners (Python)
-        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -m unittest discover -s tools/fwscan -p "test_*.py" -v
-      - name: Ecosystem pin checks (Python)
-        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -m unittest discover -s scripts/ci -p "test_*.py" -v
-      - name: Public release asset checks (Python)
-        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -m unittest discover -s scripts/release -p "test_*.py" -v
-      - name: Campaign tools (Python)
-        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} -m unittest discover -s tools/campaign -p "test_*.py" -v
-
+        os: [ubuntu-latest, windows-latest]
+    uses: ./.github/workflows/host-tests.yml
+    with:
+      os: ${{ matrix.os }}
 
   # The quality gate (docs/quality/gate.md): every tool at the version pinned
   # in quality/gate.json, the whole tree against quality/baseline.json.
