@@ -208,3 +208,25 @@ published as a pre-release (owner-approved above); then `r1-demo.yml` at
 | K2 | what try.sh prints | both partition checks PASS; step 2 "RESULT enforced state matches the grant" on Homebrew's QEMU; step 3 has the EL2 finding. Step 3's finding count is not predicted [?]: read-back has gained rules since 2026-11-15, and the count is recorded |
 | K3 | publishing | the release `try-20261205` is a public pre-release with a Git tag at the run's commit; `try-20261115.1` stays as it is |
 | K4 | the demo bundle with it | `r1-demo.yml` with `try-tag` `try-20261205`: J1 to J5 hold as on 2026-12-05, step 3 with K2's count |
+
+### First run: K1 does not hold (2026-12-05, before the fix)
+
+Run 47531090777 at `c74b122`, tag `try-20261205` (left as a draft; it is
+not published). The bundle built and passed T2 and T3; both test jobs
+failed: try.sh's steps 2 and 3 stopped with "ModuleNotFoundError: No
+module named 'platforms'", so neither printed a RESULT [F].
+Cause: read-back v17 (2026-11-23) split its platform table into
+`tools/readback/platforms.py`, and `make-try-bundle.sh` copies only
+`readback.py` and `grant.py` [F]. No pull-request job builds the bundle,
+so the break stayed hidden for 12 days [F]; building the release now,
+not at the freeze, is what found it.
+
+Fix [P]: the bundle copies each tool together with the modules it imports
+from its own directory (`scripts/release/local_deps.py`), and a host test
+on every pull request copies read-back that way into an empty directory
+and runs it (`--help`), so a new module cannot be left out again.
+
+| Row | Check | Expected |
+| - | - | - |
+| K1a | the fix | the host tests pass with the new test; the new test fails on the old copy list (shown in the test itself) |
+| K1b | the re-run, tag `try-20261205.1` | K1 to K4 as above |
