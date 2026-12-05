@@ -48,8 +48,13 @@ assert s.count(old) == 1, 'fault edit does not apply'
 open(p, 'w').write(s.replace(old, old + '\t{0xA0800000UL, 0x200000UL, HV_EL2_NORMAL},\n'))
 "
 
-cp "$REPO/tools/readback/readback.py" "$REPO/tools/readback/grant.py" "$STAGE/tools/"
-cp "$REPO/scripts/qemu/partition-b-check.py" "$STAGE/tools/"
+# each tool with the modules it imports from its own directory (K1a of
+# docs/methodology/stage2/20261115-r1-demo-bundle: v17 split platforms.py
+# out of readback.py and the bundle left it behind)
+python3 "$REPO/scripts/release/local_deps.py" "$REPO/tools/readback/readback.py" \
+	"$REPO/scripts/qemu/partition-b-check.py" | while IFS= read -r f; do
+	cp "$f" "$STAGE/tools/"
+done
 # the budget grant with CPU 1 unassigned: this build runs one vCPU per
 # partition, and read-back checks CPU assignment since v10 (E7 amendment)
 cp "$REPO/docs/methodology/stage2/20261108-el3-readback/grant-demo-cpus.json" "$STAGE/grant.json"
