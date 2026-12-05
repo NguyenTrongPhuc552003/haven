@@ -278,6 +278,13 @@ void hv_arch_set_cpu_partition(uint32_t cpu, hv_u32 partition)
 		cpu_partition[cpu] = partition;
 }
 
+/* HAVEN's partition table, for stopping a partition as a whole. */
+const hv_u32 *hv_arch_cpu_partitions(hv_u32 *n)
+{
+	*n = HV_ARCH_IRQ_MAX_CPUS;
+	return cpu_partition;
+}
+
 /* Each CPU's lifecycle state, HV_CPU_STATE_* (include/haven/cpu_state.h),
  * written by that CPU only; read-back reads it (symbol hv_cpu_lifecycle). */
 hv_u32 hv_cpu_lifecycle[HV_ARCH_IRQ_MAX_CPUS];
@@ -549,6 +556,17 @@ int hv_arch_stop_cpu(uint32_t cpu, uint64_t timeout_us)
 		if (__atomic_load_n(&cpu_stopped[cpu], __ATOMIC_ACQUIRE) != 0U)
 			return 1;
 	return 0;
+}
+
+/* The calling CPU is stopping its partition and will park: a peer that
+ * stops the same partition at the same time stops waiting for it. */
+void hv_arch_mark_stopped(void)
+{
+	extern uint32_t hv_arch_cpu_id(void);
+	uint32_t cpu = hv_arch_cpu_id();
+
+	if (cpu < HV_ARCH_IRQ_MAX_CPUS)
+		__atomic_store_n(&cpu_stopped[cpu], 1U, __ATOMIC_RELEASE);
 }
 
 /* A CPU leaving HAVEN (CPU_OFF, SMP3): no stale request on its return. */

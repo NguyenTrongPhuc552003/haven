@@ -121,6 +121,9 @@ describes the campaign's setup, where the baseline matches.
   no vCPU set for B, so the other vCPU runs on. B1 has no IPI to stop it.
   Partitioned real-time work on each core can live with this; a
   partition-wide stop for B goes with B2 (the parking lot).
+  Lifted 2026-12-05 for SYSTEM_OFF, SYSTEM_RESET and the stage-2
+  instruction abort (`../20261205-partition-stop/`): every CPU of the
+  partition stops; CPU_OFF still stops one vCPU.
 - **One B CPU can start without the other** [F]: if CPU 2 is not ready in
   time, HAVEN still starts CPU 3, and B runs with vCPU 1 only; the log
   says which CPUs started.

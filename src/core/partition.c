@@ -612,7 +612,6 @@ static void part_a_hw_enable(hv_u32 cpu, hv_u32 intid, int on)
 #include <haven/sysreg_trap.h>
 
 #define PART_A_READY_US 100000U /* vCPU's CPU ready deadline after CPU_ON */
-#define PART_A_STOP_US 100000U /* deadline for the other vCPUs to stop */
 #define PART_A_ON_RETRIES 50U /* firmware CPU_ON retries on ALREADY_ON */
 #define PART_A_ON_RETRY_US 2000U
 
@@ -806,23 +805,6 @@ void hv_partition_vcpu_off(hv_u32 cpu)
 	hv_arch_cpu_off_self(cpu);
 }
 
-/* Stop the other running vCPUs of the partition on `cpu`, before that
- * CPU parks for SYSTEM_OFF or SYSTEM_RESET. */
-void hv_partition_stop_vcpus(hv_u32 cpu)
-{
-	extern void hv_printk(const char *fmt, ...);
-
-	if (part_a_index(cpu) < 0)
-		return;
-	for (hv_u32 i = 0; i < HAVEN_PART_A_VCPUS; i++) {
-		if (PART_A_CPU(i) == cpu || part_a_vcpus.state[i] != HV_VCPU_ON)
-			continue;
-		if (!hv_arch_stop_cpu(PART_A_CPU(i), PART_A_STOP_US))
-			hv_printk("HAVEN: CPU %u did not stop within %u ms\n",
-				  (unsigned)PART_A_CPU(i),
-				  (unsigned)(PART_A_STOP_US / 1000U));
-	}
-}
 #else
 /* One vCPU: as part_a_gicr without the lock (one CPU reaches the model);
  * an enable write delivers the SGIs kept pending while disabled. */
@@ -837,6 +819,40 @@ static int part_a_gicr(void *ctx, hv_u64 off, hv_u32 size, int write,
 }
 #define PART_A_GICD hv_vgic_gicd_access
 #define PART_A_GICR part_a_gicr
+#endif
+
+#ifdef HAVEN_ARCH_ARM64
+#include <haven/psci.h>
+
+#define PART_STOP_US 100000U /* deadline for a partition's other CPUs */
+
+extern const hv_u32 *hv_arch_cpu_partitions(hv_u32 *n);
+extern int hv_arch_stop_cpu(uint32_t cpu, uint64_t timeout_us);
+extern void hv_arch_mark_stopped(void);
+
+/* The partition on `cpu` stops (SYSTEM_OFF, SYSTEM_RESET or a stage-2
+ * abort): every other CPU HAVEN's partition table gives to it stops too,
+ * before `cpu` parks (20261205-partition-stop). `cpu` marks itself
+ * stopped first, so a peer stopping the same partition at the same time
+ * does not wait for it. */
+void hv_partition_stop_others(hv_u32 cpu)
+{
+	extern void hv_printk(const char *fmt, ...);
+	hv_u32 n;
+	const hv_u32 *table = hv_arch_cpu_partitions(&n);
+	hv_u32 peers = hv_partition_peers(table, n, cpu);
+
+	hv_arch_mark_stopped();
+	for (hv_u32 c = 0U; c < n && peers != 0U; c++) {
+		if ((peers & (1U << c)) == 0U)
+			continue;
+		peers &= ~(1U << c);
+		if (!hv_arch_stop_cpu(c, PART_STOP_US))
+			hv_printk("HAVEN: CPU %u did not stop within %u ms\n",
+				  (unsigned)c,
+				  (unsigned)(PART_STOP_US / 1000U));
+	}
+}
 #endif
 
 static void part_a_vgic_setup(void)

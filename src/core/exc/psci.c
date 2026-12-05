@@ -197,3 +197,15 @@ const char *hv_psci_name(hv_u32 fid)
 		return "?";
 	}
 }
+
+hv_u32 hv_partition_peers(const hv_u32 *table, hv_u32 n, hv_u32 cpu)
+{
+	hv_u32 peers = 0U;
+
+	if (table == NULL || cpu >= n || n > 32U || table[cpu] == 0U)
+		return 0U;
+	for (hv_u32 c = 0U; c < n; c++)
+		if (c != cpu && table[c] == table[cpu])
+			peers |= 1U << c;
+	return peers;
+}
