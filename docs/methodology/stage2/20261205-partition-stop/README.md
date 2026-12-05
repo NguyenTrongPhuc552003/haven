@@ -95,3 +95,19 @@ value (`off-both`); and `off1` on `main` without the change (`off1-main`).
 - A CPU that is in a long EL2 handler with interrupts masked still delays
   the stop up to the deadline, as today.
 - Restarting a partition (SYSTEM_RESET) is still not implemented.
+
+## Deviations, recorded before the results
+
+1. **The first build did not stop anything new.** Probe run 47476446432
+   at `3ab8f15` (the first code commit plus the probe): `off1` left CPU 2
+   `running` beside CPU 3 `stopped`, and `abort0` left CPU 3 `running`, in
+   25 of 25 each, exactly as `off1-main` [F]. Cause: `hv_partition_stop_others`
+   sat inside `partition.c`'s block for partition A's DTB
+   (`#if defined(HAVEN_PART_A_DTB_IPA) && ...`), which these builds (A on
+   one vCPU, no DTB) leave out; `el2_exceptions.c` referenced it as a weak
+   symbol, so the link resolved it to NULL and the call was skipped
+   without a word [F, from the source and the missing log lines]. Fix: the
+   function moved to file scope under `HAVEN_ARCH_ARM64` only, and the
+   reference is now strong, so an ARM64 build without it fails to link.
+   The probes and the campaign run again at the fixed commit; the first
+   run's rows are kept below as evidence of the bug, not as results.

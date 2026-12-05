@@ -821,40 +821,6 @@ static int part_a_gicr(void *ctx, hv_u64 off, hv_u32 size, int write,
 #define PART_A_GICR part_a_gicr
 #endif
 
-#ifdef HAVEN_ARCH_ARM64
-#include <haven/psci.h>
-
-#define PART_STOP_US 100000U /* deadline for a partition's other CPUs */
-
-extern const hv_u32 *hv_arch_cpu_partitions(hv_u32 *n);
-extern int hv_arch_stop_cpu(uint32_t cpu, uint64_t timeout_us);
-extern void hv_arch_mark_stopped(void);
-
-/* The partition on `cpu` stops (SYSTEM_OFF, SYSTEM_RESET or a stage-2
- * abort): every other CPU HAVEN's partition table gives to it stops too,
- * before `cpu` parks (20261205-partition-stop). `cpu` marks itself
- * stopped first, so a peer stopping the same partition at the same time
- * does not wait for it. */
-void hv_partition_stop_others(hv_u32 cpu)
-{
-	extern void hv_printk(const char *fmt, ...);
-	hv_u32 n;
-	const hv_u32 *table = hv_arch_cpu_partitions(&n);
-	hv_u32 peers = hv_partition_peers(table, n, cpu);
-
-	hv_arch_mark_stopped();
-	for (hv_u32 c = 0U; c < n && peers != 0U; c++) {
-		if ((peers & (1U << c)) == 0U)
-			continue;
-		peers &= ~(1U << c);
-		if (!hv_arch_stop_cpu(c, PART_STOP_US))
-			hv_printk("HAVEN: CPU %u did not stop within %u ms\n",
-				  (unsigned)c,
-				  (unsigned)(PART_STOP_US / 1000U));
-	}
-}
-#endif
-
 static void part_a_vgic_setup(void)
 {
 	extern void hv_printk(const char *fmt, ...);
@@ -909,6 +875,40 @@ static void part_a_vgic_setup(void)
 			  "guest's PSCI CPU_ON\n",
 			  (unsigned)c, (unsigned)PART_A_CPU(c));
 #endif
+}
+#endif
+
+#ifdef HAVEN_ARCH_ARM64 /* every partition, whatever A's vCPU count */
+#include <haven/psci.h>
+
+#define PART_STOP_US 100000U /* deadline for a partition's other CPUs */
+
+extern const hv_u32 *hv_arch_cpu_partitions(hv_u32 *n);
+extern int hv_arch_stop_cpu(uint32_t cpu, uint64_t timeout_us);
+extern void hv_arch_mark_stopped(void);
+
+/* The partition on `cpu` stops (SYSTEM_OFF, SYSTEM_RESET or a stage-2
+ * abort): every other CPU HAVEN's partition table gives to it stops too,
+ * before `cpu` parks (20261205-partition-stop). `cpu` marks itself
+ * stopped first, so a peer stopping the same partition at the same time
+ * does not wait for it. */
+void hv_partition_stop_others(hv_u32 cpu)
+{
+	extern void hv_printk(const char *fmt, ...);
+	hv_u32 n;
+	const hv_u32 *table = hv_arch_cpu_partitions(&n);
+	hv_u32 peers = hv_partition_peers(table, n, cpu);
+
+	hv_arch_mark_stopped();
+	for (hv_u32 c = 0U; c < n && peers != 0U; c++) {
+		if ((peers & (1U << c)) == 0U)
+			continue;
+		peers &= ~(1U << c);
+		if (!hv_arch_stop_cpu(c, PART_STOP_US))
+			hv_printk("HAVEN: CPU %u did not stop within %u ms\n",
+				  (unsigned)c,
+				  (unsigned)(PART_STOP_US / 1000U));
+	}
 }
 #endif
 
