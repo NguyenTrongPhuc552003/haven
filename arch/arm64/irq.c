@@ -279,10 +279,10 @@ void hv_arch_set_cpu_partition(uint32_t cpu, hv_u32 partition)
 }
 
 /* Each CPU's lifecycle state, HV_CPU_STATE_* (include/haven/cpu_state.h),
- * written by that CPU only; read-back reads it (symbol hv_cpu_state). */
-hv_u32 hv_cpu_state[HV_ARCH_IRQ_MAX_CPUS];
-_Static_assert(sizeof(hv_cpu_state[0]) == 4,
-	       "readback.py reads hv_cpu_state as 32-bit words");
+ * written by that CPU only; read-back reads it (symbol hv_cpu_lifecycle). */
+hv_u32 hv_cpu_lifecycle[HV_ARCH_IRQ_MAX_CPUS];
+_Static_assert(sizeof(hv_cpu_lifecycle[0]) == 4,
+	       "readback.py reads hv_cpu_lifecycle as 32-bit words");
 
 void hv_arch_set_cpu_state(hv_u32 state)
 {
@@ -290,7 +290,8 @@ void hv_arch_set_cpu_state(hv_u32 state)
 	uint32_t cpu = hv_arch_cpu_id();
 
 	if (cpu < HV_ARCH_IRQ_MAX_CPUS)
-		__atomic_store_n(&hv_cpu_state[cpu], state, __ATOMIC_RELEASE);
+		__atomic_store_n(&hv_cpu_lifecycle[cpu], state,
+				 __ATOMIC_RELEASE);
 }
 
 #define ICC_CTLR_EOIMODE (1UL << 1)

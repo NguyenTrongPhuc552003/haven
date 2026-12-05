@@ -2,7 +2,7 @@
 /*
  * Each CPU's lifecycle state (docs/methodology/stage2/20261205-cpu-state/).
  *
- * One 32-bit word per CPU (hv_cpu_state, arch/arm64/irq.c), written only by
+ * One 32-bit word per CPU (hv_cpu_lifecycle, arch/arm64/irq.c), written only by
  * that CPU at each transition through hv_arch_set_cpu_state(). Read-back
  * reads the words from memory and judges each granted CPU by its state; its
  * unit tests read the values below from this file, so a number cannot

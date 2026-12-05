@@ -1079,7 +1079,7 @@ def read_cpu_states(mem, nm, elf):
     """v22: HAVEN's lifecycle state per CPU for the NCPUS CPUs, or None
     for an image without it."""
     try:
-        table = symbol(nm, elf, "hv_cpu_state")
+        table = symbol(nm, elf, "hv_cpu_lifecycle")
     except SystemExit:
         return None
     return [struct.unpack_from("<I", mem, table + 4 * c - IMG_PA)[0] for c in range(NCPUS)]

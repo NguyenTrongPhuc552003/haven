@@ -97,3 +97,17 @@ that does not hold is recorded before anything changes.
 - The state word is HAVEN's own claim. Rule K checks it against HAVEN's
   other table, not against the hardware; M7 (EL3) can compare `HALTED` or
   `PARKED` with the CPU's registers later.
+
+## Deviations from the design, recorded before the results
+
+1. **The symbol is `hv_cpu_lifecycle`, not `hv_cpu_state`.** The first
+   build failed to link: `arch/arm64/smp.c` already exports
+   `hv_cpu_state[]`, the ready/GO/ABORT/FAILED handshake word that both
+   the primary and the secondary write. The two words stay separate: the
+   handshake has two writers and lives only for the start-up, the
+   lifecycle state has one writer and lasts. Whether they should become
+   one word is a question for the review.
+2. **C4's probe uses the stop-request path**, not a stage-2 instruction
+   abort: CPU 2's first physical interrupt carries a stop request
+   (`take_requests`), which reaches `STOPPED` reliably; the stage-2 abort
+   writer is checked by reading the code only.
