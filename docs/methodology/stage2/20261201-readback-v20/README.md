@@ -207,3 +207,24 @@ count and line count matched. Its points, all applied above:
 8. Code: the pointer's target is bounds-checked; the reason S1 is skipped
    is kept in `readback.json`; the `extern` moved out of the command-field
    block (`f9a6f57`).
+
+## Expectations amended (2026-12-05)
+
+`v20-s1.json` is the case file every scenario-1 run has used since v20; it
+is not frozen (no `SHA256SUMS` lists it). Its expectations were copied
+from `v19-s1.json`, so three of them predicted what read-back did before
+v20, and every run since has reported the same three disagreements. They
+change to what the runs have shown; the failed or superseded predictions
+stay in the records that made them:
+
+| Case | Method | Was | Now | Why |
+| - | - | - | - | - |
+| C2-W08 | M6 | finding | error | HAVEN halts before stage-2 setup, so there is no enforced state to read; recorded since the written cases' results (`../20261119-evaluation-campaign/c2/RESULTS-C2.md`, W08) and in C4-2 |
+| C2-W21 | M6 | pass | finding | v20's rule S1 (an STE's S2VMID against HAVEN's) finds it, as this record's V4 predicted |
+| C2-V3-S9 | M6 | pass | finding | v20's rule S2 (a DMA VMID shared) finds it, one of the two verdict changes of V7 |
+
+Checked against the last two runs of the 99 cases (47374773317 at v21a,
+47374778971 at `main`): 0 disagreements with the amended file in either
+[F]. The frozen case files (`c2-written.json`, `c4-boot.json`) keep their
+original predictions. From now on a disagreement in a scenario-1 run is a
+change, not a known one.
