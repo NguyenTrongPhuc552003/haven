@@ -136,3 +136,34 @@ check after the push stays.
 The package `haven-r1-demo` is private and holds the probe and
 `r1-demo-20261119.2`. The draft release `r1-demo-20261115` from before the
 GHCR move is the owner's to delete.
+
+## December re-run (2026-12-05, expectations before the run)
+
+`R1-DEMO.md` (records) plans "early December: a CI job that builds the
+demo bundle and checks every scene's markers". The job exists (above);
+its last run was at `255fb3d` (2026-11-19). Since then HAVEN gained
+partition B's second vCPU, the ready-after-setup and failed-setup reports,
+read-back v20 to v22 and the per-CPU lifecycle state [F]. The `linux-
+partition` job runs scene D's markers on Ubuntu's QEMU on every pull
+request; nothing has run scene D on Homebrew's QEMU since 2026-11-19 [F].
+Owner-approved 2026-12-05: "the R1 supervisor demo path".
+
+Run: `r1-demo.yml` at `main` after this section merges, tag
+`r1-demo-20261205`, try release `try-20261115.1` (the default).
+
+| Row | Check | Expected |
+| - | - | - |
+| J1 | the package (D1, D8, D9, D12) | the probe is refused without credentials, the bundle is pushed, the anonymous fetch of it is refused, `MANIFEST.sha256` checks on both runners |
+| J2 | scene D on Ubuntu's QEMU (D2) | N = 2 and N = 3 OK |
+| J3 | scenes A to C on Homebrew's QEMU (D3) | as on 2026-11-19: both partition checks PASS, step 2 matches the grant, step 3 one EL2 finding. The try release is fixed, so only the runner's QEMU can change this; its version is recorded |
+| J4 | scene D on Homebrew's QEMU at today's `main` (D4) | N = 2 and N = 3 OK |
+| J5 | side effects and time (D5, D7, D10) | no release, draft or Git tag; under 25 minutes, not counting time waiting for a macOS runner |
+
+If the macOS job is not given a runner ("not acquired"), it is re-run
+once and that is recorded (`patterns/ci-macos-runner-capacity.md` in the
+records).
+
+What this does not show: scenes A to C run the try release of 2026-11-15,
+whose read-back is the version of that day, not v22; the live demo would
+show the older read-back unless a newer try release is published before
+the freeze. That is a choice for the owner, recorded with the results.
