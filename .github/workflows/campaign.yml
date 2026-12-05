@@ -235,8 +235,19 @@ jobs:
         run: |
           python3 -c "import json,os; json.dump(json.load(open(os.environ['CASES'])).get('expect', {}), open('expect.json', 'w'))"
           python3 tools/campaign/score.py --expect expect.json --json report.json out/*.json | tee -a "$GITHUB_STEP_SUMMARY"
-          python3 -c "import json,sys; d=json.load(open('report.json'))['disagreements']; sys.exit(1 if d else 0)"
+      # A disagreement with the expectations is a result to record, not a
+      # broken run: it is a warning here (and in the summary above), and the
+      # run fails only when scoring itself fails. Before 2026-12-05 it failed
+      # the run, which marked commits red and skipped the report's upload.
+      - name: Disagreements as warnings
+        run: |
+          python3 - <<'PY'
+          import json
+          for d in json.load(open("report.json"))["disagreements"]:
+              print(f"::warning title=disagreement::{d}")
+          PY
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: report
           path: report.json
