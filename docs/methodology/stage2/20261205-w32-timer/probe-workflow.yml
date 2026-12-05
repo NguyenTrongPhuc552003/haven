@@ -1,0 +1,43 @@
+# Rows X1 to X3 of docs/methodology/stage2/20261205-w32-timer/.
+# Probe branch only, not for merge.
+name: probe w32 timer
+
+on:
+  push:
+    branches: [probe/w32-timer]
+
+permissions:
+  contents: read
+
+jobs:
+  w32:
+    name: ${{ matrix.variant }} ${{ matrix.cpu }}
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [with, without, before]
+        cpu: [cortex-a72, max]
+    steps:
+      - name: Install git, toolchains, QEMU and dtc
+        run: |
+          apt-get -o Acquire::Retries=5 update -qq
+          apt-get -o Acquire::Retries=5 install -y -qq --no-install-recommends \
+            git ca-certificates python3 make cmake ninja-build gcc libc6-dev patch \
+            gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu qemu-system-arm device-tree-compiler
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Probe
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          qemu-system-aarch64 --version | head -1
+          python3 docs/methodology/stage2/20261205-w32-timer/probe_w32.py "$PWD" out ${{ matrix.variant }} ${{ matrix.cpu }} 25
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: w32-${{ matrix.variant }}-${{ matrix.cpu }}
+          path: out/runs.jsonl
+          retention-days: 14

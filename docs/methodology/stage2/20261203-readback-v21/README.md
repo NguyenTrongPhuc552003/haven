@@ -128,7 +128,10 @@ scenario 1's six controls 47374756083, scenario 2's three 47374762613,
 the same file at `main` (`90c33dd`, read-back v20) 47374778971, started
 within seconds of each other. Probes: run 47374757519 on
 `probe/readback-v21` at `e4047c7` (`c5ba594` plus the probe workflow;
-each job logs the commit it built).
+each job logs the commit it built). Note (2026-12-05): no copy of that
+probe workflow is kept in this record; it ran the failed-setup report's
+script (`../20261203-failed-setup-report/probe_failed.py`) with that
+record's workflow minus its F5 job, at the commit above.
 
 | Row | Result |
 | - | - |
