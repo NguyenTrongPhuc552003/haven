@@ -38,11 +38,11 @@ in `include/haven/cpu_state.h` with the values fixed there:
 | - | - | - |
 | 0 | `OFF`: never started | (zero-initialised) |
 | 1 | `SETUP`: between entry to HAVEN and the partition | each CPU's start (CPU 0 in `partitions_launch`; secondaries at their `*_secondary_cpu_init`) |
-| 2 | `RUNNING` | with `hv_arch_set_cpu_partition(cpu, partition)`, just before entering the partition |
+| 2 | `RUNNING` | just before entering the partition (`hv_arch_start_partition`); `hv_arch_set_cpu_partition` comes earlier, during set-up |
 | 3 | `PARKED`: set-up failed or ABORT | `secondary_park` |
 | 4 | `GUEST_OFF`: switched off by its guest | `hv_partition_vcpu_off` |
 | 5 | `STOPPED`: its partition stopped (by the guest's SYSTEM_OFF or SYSTEM_RESET, another CPU's stop request, or a stage-2 abort) | the three parking loops in `el2_exceptions.c` and `take_requests` |
-| 6 | `HALTED`: `hv_panic` | `hv_panic`, for the calling CPU |
+| 6 | `HALTED`: `hv_panic`, or an EL2 exception HAVEN cannot handle ("EL2 FATAL") | `hv_panic` and the fatal-exception loop, for the calling CPU |
 
 `cpu_partition` keeps its meaning (the partition whose interrupts this
 CPU takes) and its writers; the state word is beside it, exported as
@@ -58,8 +58,8 @@ images: v21's behaviour, with an observation):
   progress, the v21 nit), nor `GUEST_OFF` or `STOPPED` (the partition, or
   HAVEN enforcing it, chose that).
 - **Rule K (bookkeeping):** state and table must agree: `RUNNING` with
-  entry 0, or a non-zero entry with state `OFF`, `SETUP`, `PARKED` or
-  `GUEST_OFF`: `("CPU n", "CPU state drift", ...)`. It checks HAVEN's two
+  entry 0, or a non-zero entry with state `OFF`, `PARKED` or `GUEST_OFF`
+  (`SETUP` with an entry is normal: the entry is set during set-up): `("CPU n", "CPU state drift", ...)`. It checks HAVEN's two
   records against each other; read-back still judges the hardware
   separately.
 - Assignment-drift findings name the CPU's state in their detail.
