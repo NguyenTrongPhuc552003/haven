@@ -142,3 +142,26 @@ results so far. No blocker. What was found and what is done:
 | Q5 | `off-both-nomark`: v2 without the self-mark | in runs where both CPUs reach their own stop, "CPU n did not stop within 100 ms" appears [P, if any run overlaps] |
 | Q6 | campaign and the Linux job at v2 | as P6 and P7 |
 | Q7 | trusted code | v2 adds +15 to +35 code lines over v1 |
+
+## Deviations found in the v2 probe run (47478927549, at `f1b4768`), before v2a
+
+2. **The set-up park stopped the budget, unlike every other stop path.**
+   In `abort0-early`, CPU 3 parked in set-up in 7 of 25 runs, and in
+   exactly those 7 read-back reported "CPU 3 PPI 26 ... missing interrupt
+   binding" (exit 1) [F]. `part_stop_if_stopping` called
+   `hv_arch_budget_stop`, which disables HAVEN's budget PPI; the other
+   stop paths (PSCI, abort, stop request) leave it enabled, and read-back
+   expects it on a granted CPU [F, C4 of `../20261205-cpu-state/`]. v2a
+   drops the budget stop there, so a stopped CPU looks the same whichever
+   path stopped it.
+3. **`off-both-nomark` did not build:** the probe's edit text occurs twice
+   in v2 (`hv_arch_mark_stopped(cpu);` before two loops); the edit now
+   names the first loop.
+4. **One deadline per peer, not one for all** (review 2b), kept: up to
+   100 ms per peer in turn, so with 8 vCPUs up to 700 ms with interrupts
+   masked.
+
+| Row | Check | Expected (v2a) |
+| - | - | - |
+| Q2a | `abort0-early` at v2a | CPUs 2 and 3 `stopped` in 25 of 25 and no finding |
+| Q3a to Q6a | as Q3 to Q6, at v2a | as there |

@@ -45,8 +45,8 @@ FIRST = "void guest_b_stage(uint32_t stage)\n{\n\tvolatile struct guest_b_status
 EDITS = {  # (path, text, replacement) applied besides the seed
     "abort0-early": [(G, FIRST, FIRST + "\n\tif (vcpu() == 0U && stage == 1U) /* probe */\n"
                       "\t\t((void (*)(void))0x40000000UL)();\n")],
-    "off-both-nomark": [("src/core/partition.c", "\thv_arch_mark_stopped(cpu);\n\tfor (",
-                         "\t/* probe: no self-mark */\n\tfor (")],
+    "off-both-nomark": [("src/core/partition.c", "\thv_arch_mark_stopped(cpu);\n\tfor (hv_u32 c",
+                         "\t/* probe: no self-mark */\n\tfor (hv_u32 c")],
 }
 WAIT = 12  # s: read at the time limit, after every stop line (stage 5 is about 4.5 s in)
 
