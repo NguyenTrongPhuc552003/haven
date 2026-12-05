@@ -36,7 +36,7 @@
    "M2": "finding",
    "M3": "pass",
    "M4": "finding",
-   "M6": "finding"
+   "M6": "error"
   },
   "C2-W11": {
    "M1": "finding",
@@ -78,7 +78,7 @@
    "M2": "pass",
    "M3": "pass",
    "M4": "pass",
-   "M6": "pass"
+   "M6": "finding"
   },
   "C2-W22": {
    "M1": "pass",
@@ -204,7 +204,7 @@
    "M2": "pass",
    "M3": "pass",
    "M4": "pass",
-   "M6": "pass"
+   "M6": "finding"
   },
   "C2-V3-I7": {
    "M1": "pass",
