@@ -111,3 +111,34 @@ value (`off-both`); and `off1` on `main` without the change (`off1-main`).
    reference is now strong, so an ARM64 build without it fails to link.
    The probes and the campaign run again at the fixed commit; the first
    run's rows are kept below as evidence of the bug, not as results.
+
+## Independent review (2026-12-05, at `3a86aa3`)
+
+A read-only review agent, given the diff, this record and the probe
+results so far. No blocker. What was found and what is done:
+
+| # | Finding | Severity | Done |
+| - | - | - | - |
+| 1 | A CPU still in set-up can miss the stop: CPU 2 runs B before CPU 3 is switched on; a stop on CPU 2 in that window leaves CPU 3 out of the table scan, and CPU 3 then runs B alone. The same window exists for A's CPU_ON. Not a regression, but it contradicts "stops as a whole" | should-fix | fixed in v2 (below): a per-partition "stopping" word, checked by a CPU in set-up after it publishes its table entry |
+| 2a | The design named a getter `hv_arch_cpu_partition(cpu)`; the code exports the array, read with plain loads while other CPUs write it with plain stores (a C11 data race, benign for aligned words on arm64) | should-fix | fixed in v2: atomic store in the setter, atomic loads in the scan (deviation 2) |
+| 2b | "One deadline for all": the code waits up to 100 ms per peer in turn, interrupts masked (up to 700 ms with 8 vCPUs) | should-fix | kept, recorded as deviation 3: changing `hv_arch_stop_cpu` would move campaign case R20's mutant off the code it mutates |
+| 3 | P4 does not show the two stops overlapped; no negative control shows the self-mark is what prevents the mutual wait | should-fix | v2: P4 reports the overlapping runs; a control without the self-mark |
+| 4 | The peer mask silently does nothing above 32 CPUs | note | v2: a static assertion beside the table |
+| 5 | A peer in CPU_OFF: a false "did not stop" and a STOP request that can outlive `hv_arch_cpu_requests_reset` | note | limit below; it matters once SYSTEM_RESET restarts a partition |
+| 6 | `hv_arch_mark_stopped()` takes the CPU from the hardware, `hv_partition_stop_others(cpu)` from its caller; `hv_arch_stop_cpu`'s comment | note | v2: the CPU is passed; comment updated |
+| 7 | The table is the right source; a whole-partition stop is the right containment; the logs do not name the CPUs stopped; the abort path skips `hv_arch_irq_report` | note | limit below |
+| 8 | The strong reference breaks no current build; campaign patch R20 still applies (fuzz 1) and now reaches B's stops: check its verdict in P7 | note | P7 |
+| 9 | Count a probe row only if its expected stop line is in the UART (the read is at a time limit) | note | done in the results |
+| 10 | `hv_partition_peers` in `psci.c`; two `extern` declarations of `hv_arch_stop_cpu` and a mid-file include in `partition.c`; no `n > 32` test | note | v2: one declaration, the include at the top, the test; the function stays in `psci.c` (host-tested with the PSCI stop rules) with a comment |
+
+## v2 expectations (2026-12-05, before the v2 code)
+
+| Row | Check | Expected |
+| - | - | - |
+| Q1 | build and tests | host tests pass with the `n > 32` case; ARM64 builds |
+| Q2 | `abort0-early`: guest B's vCPU 0 jumps to IPA 0x40000000 as its first C statement, before CPU 3 is necessarily up | CPUs 2 and 3 `stopped` in 25 of 25: CPU 3 either takes the stop request or sees the stopping word in set-up and parks with "partition stopping; CPU 3 parked in set-up"; B never runs on CPU 3 alone [P] |
+| Q3 | `off1`, `abort0`, `off-both` at v2 | as P2 to P4 |
+| Q4 | `off-both`: overlap | the runs where both CPUs print their own "partition stopped by PSCI OFF" are counted; in those, no "did not stop" line |
+| Q5 | `off-both-nomark`: v2 without the self-mark | in runs where both CPUs reach their own stop, "CPU n did not stop within 100 ms" appears [P, if any run overlaps] |
+| Q6 | campaign and the Linux job at v2 | as P6 and P7 |
+| Q7 | trusted code | v2 adds +15 to +35 code lines over v1 |
