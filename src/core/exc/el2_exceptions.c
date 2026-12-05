@@ -4,6 +4,7 @@
  * @file src/core/exc/el2_exceptions.c
  */
 
+#include <haven/cpu_state.h>
 #include <haven/el2_exceptions.h>
 #include <haven/mmio.h>
 #include <haven/psci.h>
@@ -337,6 +338,14 @@ extern int hv_partition_start_vcpu(hv_u32 index, hv_u64 entry, hv_u64 context)
 	__attribute__((weak));
 extern void hv_partition_stop_vcpus(hv_u32 cpu) __attribute__((weak));
 extern void hv_partition_vcpu_off(hv_u32 cpu) __attribute__((weak));
+/* This CPU's lifecycle state (cpu_state.h); absent from host builds. */
+extern void hv_arch_set_cpu_state(hv_u32 state) __attribute__((weak));
+
+static void cpu_state(hv_u32 state)
+{
+	if (hv_arch_set_cpu_state != NULL)
+		hv_arch_set_cpu_state(state);
+}
 extern void hv_spin_lock(volatile uint32_t *lock);
 extern void hv_spin_unlock(volatile uint32_t *lock);
 static volatile uint32_t psci_vcpus_lock;
@@ -403,6 +412,7 @@ static void hv_handle_psci_call(hv_u32 ec, hv_u64 sp)
 		if (hv_printk)
 			hv_printk("HAVEN: CPU %u not switched off; parked\n",
 				  (unsigned)cpu);
+		cpu_state(HV_CPU_STATE_PARKED);
 		for (;;) {
 			__asm__ volatile("wfe");
 		}
@@ -429,6 +439,7 @@ static void hv_handle_psci_call(hv_u32 ec, hv_u64 sp)
 				  action == HV_PSCI_STOP_RESET ?
 					  "SYSTEM_RESET" :
 					  "OFF");
+		cpu_state(HV_CPU_STATE_STOPPED);
 		for (;;) {
 			__asm__ volatile("wfe");
 		}
@@ -515,6 +526,7 @@ void hv_handle_sync(hv_u64 esr, hv_u64 far, hv_u64 sp)
 						"HAVEN: partition stopped after "
 						"stage-2 instruction abort; "
 						"CPU parked\n");
+				cpu_state(HV_CPU_STATE_STOPPED);
 				for (;;) {
 					__asm__ volatile("wfe");
 				}
@@ -614,6 +626,7 @@ void __attribute__((noreturn)) hv_fatal_exception(hv_u64 esr, hv_u64 far,
 	platform_uart_putchar('L');
 	platform_uart_putchar('2');
 	platform_uart_putchar('\n');
+	cpu_state(HV_CPU_STATE_HALTED);
 	for (;;)
 		__asm__ volatile("wfi");
 #else

@@ -21,6 +21,7 @@
  */
 
 #include <haven/budget_sched.h>
+#include <haven/cpu_state.h>
 #include <haven/irq_ownership.h>
 #include <haven/smmu.h>
 #include <haven/stage2.h>
@@ -458,6 +459,7 @@ extern void hv_arch_budget_stop(uint32_t cpu);
 extern int hv_arch_budget_start(uint32_t cpu, uint64_t budget_ns,
 				uint64_t period_ns);
 extern void hv_arch_set_cpu_partition(uint32_t cpu, hv_u32 partition);
+extern void hv_arch_set_cpu_state(hv_u32 state); /* haven/cpu_state.h */
 extern void hv_arch_cpu_init(void);
 extern void hv_arch_phys_irq_cpu_init(void);
 extern uint32_t hv_arch_cpu_id(void);
@@ -469,6 +471,7 @@ extern void secondary_entry(void);
 __attribute__((noreturn, unused)) static void secondary_park(void)
 {
 	hv_arch_set_cpu_partition(hv_arch_cpu_id(), 0U);
+	hv_arch_set_cpu_state(HV_CPU_STATE_PARKED);
 	for (;;)
 		__asm__ volatile("wfe");
 }
@@ -511,6 +514,7 @@ partition_b_secondary_cpu_init(uint64_t cpu_id)
 {
 	int index = part_b_index((hv_u32)cpu_id);
 
+	hv_arch_set_cpu_state(HV_CPU_STATE_SETUP);
 	/* Per-CPU EL2 state first (FINDINGS B2).  A CPU started by PSCI
 	 * CPU_ON enters EL2 with HCR_EL2, VTCR_EL2 and VBAR_EL2 at their reset
 	 * values: in QEMU HCR_EL2.RW = 0 made the ERET below an illegal
@@ -552,6 +556,7 @@ partition_b_secondary_cpu_init(uint64_t cpu_id)
 	}
 
 	/* ERET to Partition B entry at its IPA base. */
+	hv_arch_set_cpu_state(HV_CPU_STATE_RUNNING);
 	hv_arch_start_partition(
 		(uintptr_t)PART_B_IPA_BASE,
 		(uintptr_t)(PART_B_IPA_BASE + PART_B_SIZE - 0x1000UL), 0UL);
@@ -681,6 +686,7 @@ partition_a_secondary_cpu_init(uint64_t cpu_id)
 {
 	int index = part_a_index((hv_u32)cpu_id);
 
+	hv_arch_set_cpu_state(HV_CPU_STATE_SETUP);
 	hv_arch_cpu_init();
 	hv_arch_phys_irq_cpu_init();
 	hv_arch_stage2_enable(PARTITION_A_ID, PARTITION_A_ID);
@@ -705,6 +711,7 @@ partition_a_secondary_cpu_init(uint64_t cpu_id)
 		hv_arch_budget_stop((uint32_t)cpu_id);
 		secondary_park();
 	}
+	hv_arch_set_cpu_state(HV_CPU_STATE_RUNNING);
 	hv_arch_start_partition((uintptr_t)part_a_entry[index], 0UL,
 				(uintptr_t)part_a_context[index]);
 	__builtin_unreachable();
@@ -793,6 +800,7 @@ void hv_partition_vcpu_off(hv_u32 cpu)
 	if (part_a_index(cpu) <= 0)
 		return;
 	hv_arch_set_cpu_partition(cpu, 0U);
+	hv_arch_set_cpu_state(HV_CPU_STATE_GUEST_OFF);
 	hv_arch_cpu_off_self(cpu);
 }
 
@@ -1104,6 +1112,7 @@ void partitions_launch(void)
 	hv_arch_set_cpu_partition(hv_arch_cpu_id(), PARTITION_A_ID);
 	hv_printk("HAVEN: CPU 0 budget enforced by the EL2 timer "
 		  "(partition A)\n");
+	hv_arch_set_cpu_state(HV_CPU_STATE_RUNNING);
 	hv_arch_start_partition(
 		(uintptr_t)PART_A_IPA_BASE,
 		(uintptr_t)(PART_A_IPA_BASE + PART_A_SIZE - 0x1000UL),
