@@ -12,6 +12,7 @@
  */
 
 #include <haven/budget_sched.h>
+#include <haven/cpu_state.h>
 #include <haven/el2_exceptions.h>
 #include <haven/iommu.h>
 #include <haven/irq_ownership.h>
@@ -65,6 +66,9 @@ void haven_init(uintptr_t dtb_pa)
 	{
 		extern uint32_t hv_arch_cpu_id(void);
 		extern void hv_panic(const char *msg);
+		extern void hv_arch_set_cpu_state(hv_u32 state);
+
+		hv_arch_set_cpu_state(HV_CPU_STATE_SETUP); /* cpu_state.h */
 
 		if (hv_arch_cpu_id() != 0U)
 			hv_panic("boot CPU is not entry 0 of the CPU map");

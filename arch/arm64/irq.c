@@ -16,6 +16,7 @@
 
 #include <asm/gic.h>
 #include <asm/sysregs.h>
+#include <haven/cpu_state.h>
 #include <haven/lr.h>
 #include <haven/types.h>
 #include <stdint.h>
@@ -275,6 +276,22 @@ void hv_arch_set_cpu_partition(uint32_t cpu, hv_u32 partition)
 {
 	if (cpu < HV_ARCH_IRQ_MAX_CPUS)
 		cpu_partition[cpu] = partition;
+}
+
+/* Each CPU's lifecycle state, HV_CPU_STATE_* (include/haven/cpu_state.h),
+ * written by that CPU only; read-back reads it (symbol hv_cpu_lifecycle). */
+hv_u32 hv_cpu_lifecycle[HV_ARCH_IRQ_MAX_CPUS];
+_Static_assert(sizeof(hv_cpu_lifecycle[0]) == 4,
+	       "readback.py reads hv_cpu_lifecycle as 32-bit words");
+
+void hv_arch_set_cpu_state(hv_u32 state)
+{
+	extern uint32_t hv_arch_cpu_id(void);
+	uint32_t cpu = hv_arch_cpu_id();
+
+	if (cpu < HV_ARCH_IRQ_MAX_CPUS)
+		__atomic_store_n(&hv_cpu_lifecycle[cpu], state,
+				 __ATOMIC_RELEASE);
 }
 
 #define ICC_CTLR_EOIMODE (1UL << 1)
@@ -559,6 +576,7 @@ static void take_requests(uint32_t here)
 		hv_printk("HAVEN: partition stopped by its vCPU on another "
 			  "CPU; CPU %u parked\n",
 			  (unsigned)here);
+		hv_arch_set_cpu_state(HV_CPU_STATE_STOPPED);
 		__atomic_store_n(&cpu_stopped[here], 1U, __ATOMIC_RELEASE);
 		for (;;)
 			__asm__ volatile("wfe");

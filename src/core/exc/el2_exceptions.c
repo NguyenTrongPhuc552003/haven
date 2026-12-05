@@ -4,6 +4,7 @@
  * @file src/core/exc/el2_exceptions.c
  */
 
+#include <haven/cpu_state.h>
 #include <haven/el2_exceptions.h>
 #include <haven/mmio.h>
 #include <haven/psci.h>
@@ -12,6 +13,15 @@
 #include <haven/sysreg_trap.h>
 #ifdef HAVEN_ARCH_ARM64
 #include <haven/platform.h>
+
+/* This CPU's lifecycle state (cpu_state.h); absent from host builds. */
+extern void hv_arch_set_cpu_state(hv_u32 state) __attribute__((weak));
+
+static void cpu_state(hv_u32 state)
+{
+	if (hv_arch_set_cpu_state != NULL)
+		hv_arch_set_cpu_state(state);
+}
 #endif
 
 /* External: ARM64 arch layer - weak so host unit-test builds link cleanly. */
@@ -403,6 +413,7 @@ static void hv_handle_psci_call(hv_u32 ec, hv_u64 sp)
 		if (hv_printk)
 			hv_printk("HAVEN: CPU %u not switched off; parked\n",
 				  (unsigned)cpu);
+		cpu_state(HV_CPU_STATE_PARKED);
 		for (;;) {
 			__asm__ volatile("wfe");
 		}
@@ -429,6 +440,7 @@ static void hv_handle_psci_call(hv_u32 ec, hv_u64 sp)
 				  action == HV_PSCI_STOP_RESET ?
 					  "SYSTEM_RESET" :
 					  "OFF");
+		cpu_state(HV_CPU_STATE_STOPPED);
 		for (;;) {
 			__asm__ volatile("wfe");
 		}
@@ -515,6 +527,7 @@ void hv_handle_sync(hv_u64 esr, hv_u64 far, hv_u64 sp)
 						"HAVEN: partition stopped after "
 						"stage-2 instruction abort; "
 						"CPU parked\n");
+				cpu_state(HV_CPU_STATE_STOPPED);
 				for (;;) {
 					__asm__ volatile("wfe");
 				}
@@ -603,6 +616,8 @@ void __attribute__((noreturn)) hv_fatal_exception(hv_u64 esr, hv_u64 far,
 	(void)elr;
 	(void)sp;
 #ifdef HAVEN_ARCH_ARM64
+	/* The state first: an output below that faults must not lose it. */
+	cpu_state(HV_CPU_STATE_HALTED);
 	/* Preserve the fault context in the UART log before halting. */
 	if (hv_printk != NULL) {
 		hv_printk("EL2 FATAL: ESR=0x%lx FAR=0x%lx ELR=0x%lx\n",
