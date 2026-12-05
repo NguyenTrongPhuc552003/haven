@@ -198,6 +198,8 @@ const char *hv_psci_name(hv_u32 fid)
 	}
 }
 
+/* Partition logic kept here, beside the PSCI stop rules it serves, so the
+ * host tests reach it without partition.c's platform build. */
 hv_u32 hv_partition_peers(const hv_u32 *table, hv_u32 n, hv_u32 cpu)
 {
 	hv_u32 peers = 0U;

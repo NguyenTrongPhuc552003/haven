@@ -136,7 +136,7 @@ results so far. No blocker. What was found and what is done:
 | Row | Check | Expected |
 | - | - | - |
 | Q1 | build and tests | host tests pass with the `n > 32` case; ARM64 builds |
-| Q2 | `abort0-early`: guest B's vCPU 0 jumps to IPA 0x40000000 as its first C statement, before CPU 3 is necessarily up | CPUs 2 and 3 `stopped` in 25 of 25: CPU 3 either takes the stop request or sees the stopping word in set-up and parks with "partition stopping; CPU 3 parked in set-up"; B never runs on CPU 3 alone [P] |
+| Q2 | `abort0-early`: guest B's vCPU 0 jumps to IPA 0x40000000 in its first C call (`guest_b_stage(1)`, right after its MMU is on), before CPU 3 is necessarily up | CPUs 2 and 3 `stopped` in 25 of 25: CPU 3 either takes the stop request or sees the stopping word in set-up and parks with "partition stopping; CPU 3 parked in set-up"; B never runs on CPU 3 alone [P] |
 | Q3 | `off1`, `abort0`, `off-both` at v2 | as P2 to P4 |
 | Q4 | `off-both`: overlap | the runs where both CPUs print their own "partition stopped by PSCI OFF" are counted; in those, no "did not stop" line |
 | Q5 | `off-both-nomark`: v2 without the self-mark | in runs where both CPUs reach their own stop, "CPU n did not stop within 100 ms" appears [P, if any run overlaps] |

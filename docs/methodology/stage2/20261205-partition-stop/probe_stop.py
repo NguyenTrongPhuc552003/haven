@@ -11,6 +11,10 @@ cortex-a72, read back with the copy's read-back (v22) at a time limit:
   off-both   HEAD; both vCPUs call SYSTEM_OFF once the virtual counter
              passes 6 s (P4)
   off1-main  off1 on the merge base with origin/main, before the change (P5)
+  abort0-early     v2; vCPU 0 jumps to 0x40000000 in guest B's first C
+                   call (guest_b_stage(1), right after its MMU is on),
+                   while CPU 3 may still be in set-up (Q2)
+  off-both-nomark  off-both without the stopping CPU's self-mark (Q5)
 Writes OUT/runs.jsonl and one line per run.
 """
 import json
@@ -35,16 +39,30 @@ SEEDS = {
                  f"\t\t{OFF}\n\t}}\n"),
 }
 SEEDS["off1-main"] = SEEDS["off1"]
+SEEDS["off-both-nomark"] = SEEDS["off-both"]
+SEEDS["abort0-early"] = ""
+FIRST = "void guest_b_stage(uint32_t stage)\n{\n\tvolatile struct guest_b_status *st = &guest_b_status[vcpu()];\n"
+EDITS = {  # (path, text, replacement) applied besides the seed
+    "abort0-early": [(G, FIRST, FIRST + "\n\tif (vcpu() == 0U && stage == 1U) /* probe */\n"
+                      "\t\t((void (*)(void))0x40000000UL)();\n")],
+    "off-both-nomark": [("src/core/partition.c", "\thv_arch_mark_stopped(cpu);\n\tfor (",
+                         "\t/* probe: no self-mark */\n\tfor (")],
+}
 WAIT = 12  # s: read at the time limit, after every stop line (stage 5 is about 4.5 s in)
 
 
-def build(repo, ref, seed, out):
+def build(repo, ref, seed, edits, out):
     src = tempfile.mkdtemp(prefix="stop-src-")
     subprocess.run(f"git -C {repo} archive {ref} | tar -x -C {src}", shell=True, check=True)
     p = os.path.join(src, G)
     s = open(p).read()
     assert s.count(STAGE5) == 1, "guest B's stage 5 not found once"
     open(p, "w").write(s.replace(STAGE5, "\tguest_b_stage(5U);\n" + seed + "}"))
+    for path, a, b in edits:
+        q = os.path.join(src, path)
+        t = open(q).read()
+        assert t.count(a) == 1, f"{path}: not once: {a!r}"
+        open(q, "w").write(t.replace(a, b))
     b = os.path.join(out, "build")
     subprocess.run(["cmake", "--preset", "arm64-qemu", "-B", b, "-DHAVEN_BOOT_PROFILE=qemu-psci",
                     "-DHAVEN_PART_B_VCPUS=2"], cwd=src, check=True, stdout=subprocess.DEVNULL)
@@ -62,7 +80,7 @@ def main():
     commit = subprocess.run(["git", "-C", repo, "rev-parse", "--short", ref],
                             capture_output=True, text=True, check=True).stdout.strip()
     print(f"{variant}: building {commit} with the seed", flush=True)
-    src, b = build(repo, ref, SEEDS[variant], out)
+    src, b = build(repo, ref, SEEDS.get(variant, ""), EDITS.get(variant, []), out)
     grant = os.path.join(repo, "docs/methodology/stage2/20261128-partition-b-vcpus/grant-b2.json")
     with open(os.path.join(out, "runs.jsonl"), "w") as f:
         for i in range(n):
@@ -79,7 +97,7 @@ def main():
             u = os.path.join(o, "uart.log")
             uart = open(u, errors="replace").read() if os.path.exists(u) else ""
             lines = [x.strip() for x in uart.splitlines()
-                     if re.search(r"partition stopped|did not stop|PSCI SYSTEM_OFF|Denied stage-2|PANIC|FATAL", x)]
+                     if re.search(r"partition stopped|partition stopping|did not stop|PSCI SYSTEM_OFF|Denied stage-2|PANIC|FATAL", x)]
             row = {"variant": variant, "commit": commit, "run": i, "rc": rc, "trigger": rep.get("trigger"),
                    "states": rep.get("cpu_states"), "uart": lines,
                    "findings": sorted({(s, c) for s, c, _ in rep.get("findings", [])})}

@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [off1, abort0, off-both, off1-main]
+        variant: [off1, abort0, off-both, off1-main, abort0-early, off-both-nomark]
     steps:
       - name: Install git, toolchains, QEMU and dtc
         run: |

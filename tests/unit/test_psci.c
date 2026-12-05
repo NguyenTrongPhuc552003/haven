@@ -182,6 +182,14 @@ static void test_partition_peers(void)
 	assert(hv_partition_peers(table, 6U, 4U) == 0U);
 	assert(hv_partition_peers(table, 6U, 6U) == 0U);
 	assert(hv_partition_peers(NULL, 6U, 0U) == 0U);
+	/* a table wider than the 32-bit mask is refused, not truncated */
+	{
+		hv_u32 wide[33] = {0};
+
+		wide[0] = 1U;
+		wide[1] = 1U;
+		assert(hv_partition_peers(wide, 33U, 0U) == 0U);
+	}
 	/* a partition on one CPU has no peers */
 	{
 		const hv_u32 one[3] = {1U, 0U, 2U};

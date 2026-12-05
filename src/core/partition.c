@@ -23,6 +23,7 @@
 #include <haven/budget_sched.h>
 #include <haven/cpu_state.h>
 #include <haven/irq_ownership.h>
+#include <haven/psci.h>
 #include <haven/smmu.h>
 #include <haven/stage2.h>
 #include <haven/types.h>
@@ -456,6 +457,8 @@ extern void hv_arch_cpu_report_failed(uint32_t cpu, uint32_t reason);
 #define PART_FAIL_IRQ 1U
 #define PART_FAIL_BUDGET 2U
 extern void hv_arch_budget_stop(uint32_t cpu);
+static void part_stop_if_stopping(hv_u32 partition)
+	__attribute__((unused)); /* not called with A on one vCPU and no B */
 extern int hv_arch_budget_start(uint32_t cpu, uint64_t budget_ns,
 				uint64_t period_ns);
 extern void hv_arch_set_cpu_partition(uint32_t cpu, hv_u32 partition);
@@ -555,7 +558,8 @@ partition_b_secondary_cpu_init(uint64_t cpu_id)
 		secondary_park();
 	}
 
-	/* ERET to Partition B entry at its IPA base. */
+	/* ERET to Partition B entry at its IPA base, unless B is stopping. */
+	part_stop_if_stopping(PARTITION_B_ID);
 	hv_arch_set_cpu_state(HV_CPU_STATE_RUNNING);
 	hv_arch_start_partition(
 		(uintptr_t)PART_B_IPA_BASE,
@@ -608,7 +612,6 @@ static void part_a_hw_enable(hv_u32 cpu, hv_u32 intid, int on)
 }
 
 #if HAVEN_PART_A_VCPUS > 1
-#include <haven/psci.h>
 #include <haven/sysreg_trap.h>
 
 #define PART_A_READY_US 100000U /* vCPU's CPU ready deadline after CPU_ON */
@@ -617,7 +620,6 @@ static void part_a_hw_enable(hv_u32 cpu, hv_u32 intid, int on)
 
 extern void hv_spin_lock(volatile uint32_t *lock);
 extern void hv_spin_unlock(volatile uint32_t *lock);
-extern int hv_arch_stop_cpu(uint32_t cpu, uint64_t timeout_us);
 extern int hv_arch_cpu_prepare_start(uint32_t cpu, uint64_t timeout_us);
 extern void hv_arch_cpu_off_self(uint32_t cpu);
 extern void hv_arch_delay_us(uint64_t us);
@@ -710,6 +712,7 @@ partition_a_secondary_cpu_init(uint64_t cpu_id)
 		hv_arch_budget_stop((uint32_t)cpu_id);
 		secondary_park();
 	}
+	part_stop_if_stopping(PARTITION_A_ID);
 	hv_arch_set_cpu_state(HV_CPU_STATE_RUNNING);
 	hv_arch_start_partition((uintptr_t)part_a_entry[index], 0UL,
 				(uintptr_t)part_a_context[index]);
@@ -879,36 +882,63 @@ static void part_a_vgic_setup(void)
 #endif
 
 #ifdef HAVEN_ARCH_ARM64 /* every partition, whatever A's vCPU count */
-#include <haven/psci.h>
+#define PART_STOP_US 100000U /* deadline for each of a partition's CPUs */
+#define PART_MAX_ID 3U /* partition IDs 1 (A) and 2 (B) */
 
-#define PART_STOP_US 100000U /* deadline for a partition's other CPUs */
-
-extern const hv_u32 *hv_arch_cpu_partitions(hv_u32 *n);
+extern hv_u32 hv_arch_cpu_partition_copy(hv_u32 *out);
 extern int hv_arch_stop_cpu(uint32_t cpu, uint64_t timeout_us);
-extern void hv_arch_mark_stopped(void);
+extern void hv_arch_mark_stopped(uint32_t cpu);
+
+/* Set once a partition stops; read by its CPUs still in set-up. */
+static hv_u32 part_stopping[PART_MAX_ID];
 
 /* The partition on `cpu` stops (SYSTEM_OFF, SYSTEM_RESET or a stage-2
  * abort): every other CPU HAVEN's partition table gives to it stops too,
- * before `cpu` parks (20261205-partition-stop). `cpu` marks itself
- * stopped first, so a peer stopping the same partition at the same time
- * does not wait for it. */
+ * before `cpu` parks (20261205-partition-stop). The "stopping" word goes
+ * first, then the table copy: a CPU in set-up publishes its entry, then
+ * reads the word (part_stop_if_stopping), so one of the two sees the
+ * other. `cpu` marks itself stopped before it waits, so a peer stopping
+ * the same partition at the same time does not wait for it. */
 void hv_partition_stop_others(hv_u32 cpu)
 {
 	extern void hv_printk(const char *fmt, ...);
-	hv_u32 n;
-	const hv_u32 *table = hv_arch_cpu_partitions(&n);
-	hv_u32 peers = hv_partition_peers(table, n, cpu);
+	hv_u32 table[32];
+	hv_u32 n = hv_arch_cpu_partition_copy(table);
+	hv_u32 peers;
 
-	hv_arch_mark_stopped();
-	for (hv_u32 c = 0U; c < n && peers != 0U; c++) {
-		if ((peers & (1U << c)) == 0U)
-			continue;
-		peers &= ~(1U << c);
-		if (!hv_arch_stop_cpu(c, PART_STOP_US))
+	if (cpu < n && table[cpu] != 0U && table[cpu] < PART_MAX_ID) {
+		__atomic_store_n(&part_stopping[table[cpu]], 1U,
+				 __ATOMIC_SEQ_CST);
+		n = hv_arch_cpu_partition_copy(table);
+	}
+	peers = hv_partition_peers(table, n, cpu);
+	hv_arch_mark_stopped(cpu);
+	for (hv_u32 c = 0U; c < n; c++)
+		if ((peers & (1U << c)) != 0U &&
+		    !hv_arch_stop_cpu(c, PART_STOP_US))
 			hv_printk("HAVEN: CPU %u did not stop within %u ms\n",
 				  (unsigned)c,
 				  (unsigned)(PART_STOP_US / 1000U));
-	}
+}
+
+/* A CPU about to enter `partition` for the first time, its table entry
+ * already published: if the partition is stopping, park instead. */
+static void part_stop_if_stopping(hv_u32 partition)
+{
+	extern void hv_printk(const char *fmt, ...);
+	extern uint32_t hv_arch_cpu_id(void);
+	uint32_t cpu = hv_arch_cpu_id();
+
+	if (partition >= PART_MAX_ID ||
+	    __atomic_load_n(&part_stopping[partition], __ATOMIC_SEQ_CST) == 0U)
+		return;
+	hv_arch_budget_stop(cpu);
+	hv_printk("HAVEN: partition stopping; CPU %u parked in set-up\n",
+		  (unsigned)cpu);
+	hv_arch_set_cpu_state(HV_CPU_STATE_STOPPED);
+	hv_arch_mark_stopped(cpu);
+	for (;;)
+		__asm__ volatile("wfe");
 }
 #endif
 
