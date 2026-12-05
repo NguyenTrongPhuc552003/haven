@@ -135,6 +135,26 @@ describes the campaign's setup, where the baseline matches.
   IVAC at EL1 is performed as clean and invalidate under HCR_EL2.VM, which
   is to be checked in the Arm ARM; else only vCPU 0 should invalidate. A
   cix-p1 board item.
+  Desk check, 2026-12-05 (owner-approved: "Approve" to the Arm ARM check):
+  - At EL1, with EL2 enabled and HCR_EL2.VM = 1, a DC IVAC performs a
+    clean and invalidate, the same maintenance as DC CIVAC. Source: the
+    Arm ARM text as quoted by an Arm engineer (Arm Community forum, thread
+    46771, "A72 Invalidate dirty cache line (DC IVAC)"); Arm's shared
+    pseudocode `AArch32_DC` turns an invalidate at EL1 into a clean and
+    invalidate when `HCR_EL2.[DC,VM] != '00'`; gem5 implements the same
+    rule for AArch64 (commit `c364f58`). The section in DDI 0487 is
+    D7.5.9, "A64 Cache maintenance instructions"; its text could not be
+    read from here, so the quote is secondary [source-derived].
+  - HAVEN sets HCR_EL2.VM for every partition (`HCR_HAVEN_DEFAULT`,
+    `arch/arm64/include/asm/sysregs.h`) [F]. So vCPU 1's `dc ivac` cleans
+    vCPU 0's dirty lines before it invalidates them: vCPU 0's record and
+    state survive on any core that follows the Arm ARM, which the CIX P1's
+    Armv9.2 cores are specified to do [I].
+  - The `l1[]` writes with stage 1 off go out as Device accesses while
+    vCPU 0 may hold the same lines cacheable (mismatched attributes). Both
+    vCPUs write the same three entries with the same values, so whichever
+    copy wins, the table is the same [I]. No change to guest B; the board
+    run at G3 still has to show it (a G3 row).
 - **Campaign patches** [F]: B1 rewrote the code four case patches change
   or need as context, so they no longer apply at HEAD: `c2r/R14`,
   `c2r/R36`, `c2r/R42`, `hist/H4` (B's park condition and start block).
