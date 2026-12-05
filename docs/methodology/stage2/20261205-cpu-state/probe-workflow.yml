@@ -1,0 +1,48 @@
+# Rows C2 (B1's b2 baseline) and C3 to C5 of
+# docs/methodology/stage2/20261205-cpu-state/. Probe branch only, not for merge.
+name: probe cpu state
+
+on:
+  push:
+    branches: [probe/cpu-state]
+
+permissions:
+  contents: read
+
+jobs:
+  seeded:
+    name: ${{ matrix.variant }}
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [b2, fail3-budget, fail3-irq, delay-2s-parked, stop2, halt2]
+    steps:
+      - name: Install git, toolchains, QEMU and dtc
+        run: |
+          apt-get -o Acquire::Retries=5 update -qq
+          apt-get -o Acquire::Retries=5 install -y -qq --no-install-recommends \
+            git ca-certificates python3 make cmake ninja-build gcc libc6-dev \
+            gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu qemu-system-arm device-tree-compiler
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Read-back v21a (main) beside this branch's v22
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          mkdir -p /tmp/rb21a
+          git archive origin/main tools/readback | tar -x -C /tmp/rb21a
+          echo "v21a read-back from main = $(git rev-parse --short origin/main)"
+      - name: Probe
+        run: |
+          qemu-system-aarch64 --version | head -1
+          python3 docs/methodology/stage2/20261205-cpu-state/probe_state.py "$PWD" out ${{ matrix.variant }} 25 /tmp/rb21a/tools/readback
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: state-${{ matrix.variant }}
+          path: out/runs.jsonl
+          retention-days: 14
+

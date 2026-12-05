@@ -1,6 +1,7 @@
 # Each CPU's lifecycle state, kept by HAVEN and judged by read-back (design)
 
-**Status:** design and expectations, 2026-12-05, before any code.
+**Status:** design and expectations 2026-12-05, before any code (#256);
+results, the independent review and v22a 2026-12-05, below.
 Owner: "It's up to u, it should be a long-term solution" (2026-12-05),
 on v21's limit that a CPU stopped by request or by a panic is not judged
 (`../20261203-readback-v21/`, review point 4).
@@ -162,3 +163,49 @@ blocker in the code. Its points, and what is done:
   directly. The same holds for `cpu_partition` (G3).
 - A SYSTEM_RESET restart, when it exists, must not clear the other CPUs'
   words; CPU hotplug needs a path from STOPPED or PARKED back to OFF.
+
+## Results (2026-12-05)
+
+Code at `22afbfc` (v22) and `6cf7c93` (v22a), branch `feat/cpu-state`,
+PR #257. Probes on `probe/cpu-state` (the branch plus `probe_state.py`
+and its workflow; each job logs the commit it built): run 47468576726 at
+`97ad2ba` (v22) and 47469987788 at `f4f7611` (v22a), 25 runs per
+variant on `cortex-a72`; the v21a read-back for C5 is `main`'s
+`tools/readback` at `1ce4d2e`, run on the same build. Campaign runs at
+`22afbfc`: 47468595979 (scenario 1's six controls), 47468598408
+(scenario 2's three), 47468601066 (`linux3`), 47468603331 (the 99 cases);
+at `6cf7c93`: 47469986718, 47469988582, 47469990627, 47469992828. The v21a
+baselines: 47374756083, 47374762613, 47374768044, 47374773317. Per-case
+findings are read from the job logs; the per-run states from the probes'
+lines.
+
+| Row | Result |
+| - | - |
+| C1 | **Holds.** 14 new tests in `test_v22.py` at v22, 19 with v22a's; the read-back suite passes (12 skipped without `dtc`); the 33 host tests pass; the header test reads the values from `cpu_state.h` [F]. |
+| C2 | **Holds.** The nine controls and `linux3`'s three: no finding, the same verdicts as the v21a baselines case for case, 0 disagreements, at both commits [F]. B1's b2 baseline: 25 of 25 at each commit, exit 0, no finding, states CPU 0 running, CPU 1 off (not granted), CPUs 2 and 3 running [F]. The campaign logs carry verdicts and findings, not the states, so "every running CPU reads RUNNING" is observed in the b2 runs only [F]. |
+| C3 | **Holds.** F2, F3 and F4, 25 of 25 each at both commits: CPU 3 `parked`; exactly CPU 3's assignment drift and "CPU 3 PPI 25" and "CPU 3 PPI 27 ... stale interrupt binding"; no K finding [F]. ("As v21a" compares with v21a's record, not the same build.) |
+| C4 | **Holds for CPU 2 in 25 of 25, with one run to report.** stop2 (the stop-request path, deviation 2): CPU 2 `stopped` and no H, P or K finding for it in every run, at both commits [F]. In one run at each commit the marker line came before the other CPUs had finished setting up, and the read showed CPU 0 (and at `6cf7c93` CPU 3) in `setup` with their assignment drift and "PPI 26 ... missing interrupt binding": the older rules report a CPU still setting up, as decided in review point 2 [F]. One run at each commit missed its marker (interleaved UART) and read at the time limit, with the same states and no finding [F]. The stage-2 abort writer was read, not run. |
+| C5 | **Holds.** halt2, 25 of 25 at each commit: CPU 2 `halted`; v22 reports "CPU 2: CPU halted by HAVEN" and "CPU 2 PPI 25", "PPI 26" and "PPI 27 ... stale interrupt binding"; v21a on the same build reports nothing (exit 0) [F]. At `22afbfc` the v21a reads triggered on the marker in 23 runs and on the time limit in 2; at `6cf7c93` in 24 and 1. The blind spot the design named is observed: without the state word, a halted CPU still listed as running its partition gives no finding [F]. |
+| C6 | **Holds, with two kinds of change in the findings.** No verdict of any method changes over the 99 cases, at either commit, against the v21a run (47374773317) [F]. Findings: in five cases (C2-R11, R13, R31, R32, R37) v22 adds "CPU 0: CPU halted by HAVEN" beside the CPU 0 drift they already had: these mutants make HAVEN panic on CPU 0 [F]; rule H names the cause where v21a named the effect. In C2-W32, v22's M6 on `cortex-a72` adds "CPU 2 PPI 27 ... missing interrupt binding", which M7 reported under both versions: CPU 2 runs B with HAVEN's table set to A (the mutant), its state is `running`, so neither version's P judges it and neither drops the finding; the difference is the GIC's state at the read point, not a rule: the GIC rule is unchanged and no version drops a finding on a running CPU [F, from the code]. It came in both runs with the state writes and in neither v21a run, so it follows the HAVEN build, not chance [I]; why B's timer PPI is off at the read point with the writes is open [?]. |
+| C7 | **Holds, at the edge.** `src/`, `arch/` and `include/`: +50 lines that are neither blank nor comment-only (+73 with comments), against +20 to +50 [F]. |
+| C8 | **Holds.** The review's points and what was done are in the review section above. |
+| D1 | **Holds.** The five v22a tests pass with the rest [F]. |
+| D2 | **Holds.** The probes at `f4f7611` give the same states and findings as at `97ad2ba`, variant for variant (the C4 and C5 lines above report both) [F]. |
+| D3 | **Holds.** The controls and `linux3` at `6cf7c93`: the verdicts of `22afbfc` case for case, no finding on a control. The 99 cases: the verdicts of `22afbfc` and of the v21a baseline case for case; 0 disagreements against the amended `v20-s1.json`; the findings the same as at `22afbfc` case for case, apart from the drift detail now naming the state [F]. M6's median was 1.3 s (1.2 s at `22afbfc`) [F]. |
+| D4 | **Does not hold.** v22a's trusted-code change over `22afbfc` is +8 and -8 code lines, net 0, against +5 to +15: the changes were moves (the HALTED and GUEST_OFF writes earlier), not additions; the new observation is in read-back [F]. |
+
+### What this changes
+
+- A CPU HAVEN halts is now visible to read-back as halted, with the
+  interrupts it left enabled (C5), where v21a saw a CPU still running its
+  partition. In the campaign it names the cause of five existing findings
+  (C6).
+- Read-back no longer decides "runs no partition" from the partition
+  table's 0, which stood for four different things: a stopped or switched-
+  off CPU is not judged, a parked or halted one is (C3, C4, C5).
+- HAVEN's two records of a CPU (its partition and its state) are checked
+  against each other (rule K); no K finding appeared in any run.
+
+The probe (`probe_state.py`) and its workflow (`probe-workflow.yml`) are
+kept here as run at `f4f7611`; on the probe branch the workflow sits at
+`.github/workflows/probe-state.yml`.
