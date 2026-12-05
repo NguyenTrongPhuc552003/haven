@@ -32,16 +32,17 @@ not what read-back judges.
 
 ## Expectations
 
-Probe: C2-W32's patch on `main` (with the writes), and the same with
-`hv_arch_set_cpu_state` made a no-op (without), qemu-psci build, read back
+Probe: C2-W32's patch on three builds: `main` (with the writes); the same
+with `hv_arch_set_cpu_state`'s store removed, the calls kept (without);
+and `1ce4d2e`, `main` before the lifecycle state (before). qemu-psci build, read back
 as M6 does (`--marker "IRQ test done"`, `--wait 20`, the case's grant),
-25 runs per build and CPU model (`cortex-a72`, `max`), on CI.
+25 runs per build and CPU model (`cortex-a72`, `max`), on CI: 150 runs.
 
 | Row | Check | Expected |
 | - | - | - |
 | X1 | the mechanism, every run | the finding "CPU 2 PPI 27 ... missing interrupt binding" if and only if the UART log, up to the read, has "PPI 27 on CPU 2 not delivered, disabled" |
-| X2 | the verdict, every run | M6's verdict is a finding in all 100 runs (CPU 2's assignment drift is always there) |
-| X3 | how often | not predicted [?]: the share of runs with the finding per build and model is the measurement; H is supported if the share differs between the builds and X1 holds |
+| X2 | the verdict, every run | M6's verdict is a finding in all 150 runs (CPU 2's assignment drift is always there) |
+| X3 | how often | not predicted [?]: the share of runs with the finding per build and model is the measurement; H is supported if the share differs between the builds and X1 holds; "without" against "with" separates the stores from the calls |
 | X4 | the cost | none to HAVEN: the probe changes nothing that merges |
 
 If X1 does not hold, H is wrong and the record says what the logs show
