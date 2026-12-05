@@ -7,6 +7,10 @@
  * reads the words from memory and judges each granted CPU by its state; its
  * unit tests read the values below from this file, so a number cannot
  * change on one side only.
+ *
+ * Not the start-up handshake word (hv_cpu_state[] and HV_CPU_* in
+ * arch/arm64/include/asm/cpu_map.h, smp.c), a protocol between a secondary
+ * and the primary; this word only records, for read-back.
  */
 #ifndef HAVEN_CPU_STATE_H
 #define HAVEN_CPU_STATE_H

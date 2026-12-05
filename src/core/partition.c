@@ -799,8 +799,10 @@ void hv_partition_vcpu_off(hv_u32 cpu)
 {
 	if (part_a_index(cpu) <= 0)
 		return;
-	hv_arch_set_cpu_partition(cpu, 0U);
+	/* the state first: a snapshot between the two must not see RUNNING
+	 * with no partition */
 	hv_arch_set_cpu_state(HV_CPU_STATE_GUEST_OFF);
+	hv_arch_set_cpu_partition(cpu, 0U);
 	hv_arch_cpu_off_self(cpu);
 }
 

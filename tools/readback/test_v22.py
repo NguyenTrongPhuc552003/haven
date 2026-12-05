@@ -93,5 +93,43 @@ class HaltedAndBookkeeping(unittest.TestCase):
         self.assertEqual(readback.state_name(9), "unknown (9)")
 
 
+
+class V22a(unittest.TestCase):
+    """v22a, after the independent review (points 6 and 9)."""
+
+    def test_drift_names_the_state(self):
+        f, _ = readback.compare_cpus([1, 0, 2, 0], GRANT, None, [RUN, OFF, RUN, PARKED])
+        self.assertEqual([(s, c) for s, c, _ in f], [("CPU 3", "CPU assignment drift")])
+        self.assertTrue(f[0][2].endswith("; state parked"), f[0][2])
+
+    def test_drift_without_states_as_before(self):
+        f, _ = readback.compare_cpus([1, 0, 2, 0], GRANT)
+        self.assertEqual(f[0][2], "granted to partition 2, HAVEN runs no partition")
+
+    def test_constants_come_from_the_table(self):
+        for name, value in (("off", readback.STATE_OFF), ("setup", readback.STATE_SETUP),
+                            ("running", readback.STATE_RUNNING), ("parked", readback.STATE_PARKED),
+                            ("guest-off", readback.STATE_GUEST_OFF), ("stopped", readback.STATE_STOPPED),
+                            ("halted", readback.STATE_HALTED)):
+            self.assertEqual(readback.CPU_STATE[value], name)
+
+    def test_image_without_the_word(self):
+        orig = readback.symbol
+
+        def missing(nm, elf, name):
+            raise SystemExit(f"{name} not in {elf}")
+        readback.symbol = missing
+        try:
+            self.assertIsNone(readback.read_cpu_states(b"", None, "haven.elf"))
+        finally:
+            readback.symbol = orig
+        self.assertEqual(readback.compare_states(None, [1, 0, 2, 2], GRANT), [])
+
+    def test_halted_cpu_not_granted_is_an_observation(self):
+        self.assertEqual(readback.halted_not_granted([RUN, HALTED, RUN, RUN], GRANT), [1])
+        self.assertEqual(readback.halted_not_granted([HALTED, OFF, RUN, RUN], GRANT), [])
+        self.assertEqual(readback.halted_not_granted(None, GRANT), [])
+
+
 if __name__ == "__main__":
     unittest.main()

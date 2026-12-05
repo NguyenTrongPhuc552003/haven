@@ -13,6 +13,15 @@
 #include <haven/sysreg_trap.h>
 #ifdef HAVEN_ARCH_ARM64
 #include <haven/platform.h>
+
+/* This CPU's lifecycle state (cpu_state.h); absent from host builds. */
+extern void hv_arch_set_cpu_state(hv_u32 state) __attribute__((weak));
+
+static void cpu_state(hv_u32 state)
+{
+	if (hv_arch_set_cpu_state != NULL)
+		hv_arch_set_cpu_state(state);
+}
 #endif
 
 /* External: ARM64 arch layer - weak so host unit-test builds link cleanly. */
@@ -338,14 +347,6 @@ extern int hv_partition_start_vcpu(hv_u32 index, hv_u64 entry, hv_u64 context)
 	__attribute__((weak));
 extern void hv_partition_stop_vcpus(hv_u32 cpu) __attribute__((weak));
 extern void hv_partition_vcpu_off(hv_u32 cpu) __attribute__((weak));
-/* This CPU's lifecycle state (cpu_state.h); absent from host builds. */
-extern void hv_arch_set_cpu_state(hv_u32 state) __attribute__((weak));
-
-static void cpu_state(hv_u32 state)
-{
-	if (hv_arch_set_cpu_state != NULL)
-		hv_arch_set_cpu_state(state);
-}
 extern void hv_spin_lock(volatile uint32_t *lock);
 extern void hv_spin_unlock(volatile uint32_t *lock);
 static volatile uint32_t psci_vcpus_lock;
@@ -615,6 +616,8 @@ void __attribute__((noreturn)) hv_fatal_exception(hv_u64 esr, hv_u64 far,
 	(void)elr;
 	(void)sp;
 #ifdef HAVEN_ARCH_ARM64
+	/* The state first: an output below that faults must not lose it. */
+	cpu_state(HV_CPU_STATE_HALTED);
 	/* Preserve the fault context in the UART log before halting. */
 	if (hv_printk != NULL) {
 		hv_printk("EL2 FATAL: ESR=0x%lx FAR=0x%lx ELR=0x%lx\n",
@@ -626,7 +629,6 @@ void __attribute__((noreturn)) hv_fatal_exception(hv_u64 esr, hv_u64 far,
 	platform_uart_putchar('L');
 	platform_uart_putchar('2');
 	platform_uart_putchar('\n');
-	cpu_state(HV_CPU_STATE_HALTED);
 	for (;;)
 		__asm__ volatile("wfi");
 #else

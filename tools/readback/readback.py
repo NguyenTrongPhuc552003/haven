@@ -1071,7 +1071,9 @@ def read_cpu_partitions(mem, nm, elf):
 # state, HV_CPU_STATE_* of include/haven/cpu_state.h (test_v22.py checks
 # the numbers against that file).
 CPU_STATE = {0: "off", 1: "setup", 2: "running", 3: "parked", 4: "guest-off", 5: "stopped", 6: "halted"}
-STATE_OFF, STATE_SETUP, STATE_RUNNING, STATE_PARKED, STATE_GUEST_OFF, STATE_STOPPED, STATE_HALTED = range(7)
+_BY_NAME = {v: k for k, v in CPU_STATE.items()}
+STATE_OFF, STATE_SETUP, STATE_RUNNING, STATE_PARKED, STATE_GUEST_OFF, STATE_STOPPED, STATE_HALTED = (
+    _BY_NAME[n] for n in ("off", "setup", "running", "parked", "guest-off", "stopped", "halted"))
 JUDGED_STATES = {STATE_OFF, STATE_PARKED, STATE_HALTED}
 
 
@@ -1087,6 +1089,15 @@ def read_cpu_states(mem, nm, elf):
 
 def state_name(v):
     return CPU_STATE.get(v, f"unknown ({v})")
+
+
+def halted_not_granted(states, expected):
+    """v22a: CPUs HAVEN halted that the grant gives to no partition (an
+    observation, not a finding)."""
+    if states is None:
+        return []
+    granted = {int(c) for c, p in expected.get("cpus", {}).items() if int(p)}
+    return [c for c, st in enumerate(states) if st == STATE_HALTED and c not in granted]
 
 
 def compare_states(states, served, expected):
@@ -1204,10 +1215,11 @@ def read_vcpus(mem, nm, elf):
             "state": [struct.unpack_from("<I", mem, t + state + 4 * i - IMG_PA)[0] for i in range(n)]}
 
 
-def compare_cpus(served, expected, vcpus=None):
+def compare_cpus(served, expected, vcpus=None, states=None):
     """v10: CPU assignment drift between gic.cpus and HAVEN's table.
     v12: an idle CPU in cpus_on_request is waiting for the guest while
-    the partition's vCPU table still has a vCPU off."""
+    the partition's vCPU table still has a vCPU off. v22a: with HAVEN's
+    lifecycle states, a drift names the CPU's state."""
     granted = {int(c): int(p) for c, p in expected.get("cpus", {}).items()}
     on_request = {int(c) for c in expected.get("cpus_on_request", [])}
     off = {}
@@ -1231,7 +1243,8 @@ def compare_cpus(served, expected, vcpus=None):
             f.append((f"CPU {c}", "CPU assignment drift", f"granted to {who(want)}, HAVEN runs {who(got)}"
                       f" (on request; no vCPU of partition {want} is off)"))
             continue
-        f.append((f"CPU {c}", "CPU assignment drift", f"granted to {who(want)}, HAVEN runs {who(got)}"))
+        state = f"; state {state_name(states[c])}" if states is not None and c < len(states) else ""
+        f.append((f"CPU {c}", "CPU assignment drift", f"granted to {who(want)}, HAVEN runs {who(got)}{state}"))
     return f, rep
 
 
@@ -1262,8 +1275,8 @@ def compare_parked(g, expected, served, waiting_cpus=(), states=None):
         if not cpu_part.get(i):
             continue
         if states is not None:
-            # a CPU never started that waits for the guest's CPU_ON is off
-            # by design (cpus_on_request, v12)
+            # a CPU waiting for the guest's CPU_ON (cpus_on_request, v12,
+            # as compare_cpus decides it) is not judged, whatever its state
             if i >= len(states) or states[i] not in JUDGED_STATES or i in waiting_cpus:
                 continue
         elif i >= len(served) or served[i] != 0 or i in waiting_cpus:
@@ -1644,11 +1657,11 @@ def main():
         groups_visible = not (a.tfa and not a.el3)  # v11
         served = read_cpu_partitions(snap["image"], a.nm, os.path.join(a.build, "haven.elf"))  # v10
         vcpus = read_vcpus(snap["image"], a.nm, os.path.join(a.build, "haven.elf"))  # v12
-        cpu_f, cpu_rep = compare_cpus(served, grant["gic"], vcpus) if served is not None else ([], [])
+        states = read_cpu_states(snap["image"], a.nm, os.path.join(a.build, "haven.elf"))  # v22
+        cpu_f, cpu_rep = compare_cpus(served, grant["gic"], vcpus, states) if served is not None else ([], [])
         idle = {x["cpu"] for x in cpu_rep if x.get("waiting")}
         f, rep = compare_gic(snap["gic"], grant["gic"], model, groups_visible, idle)
         rep["groups_visible"] = groups_visible
-        states = read_cpu_states(snap["image"], a.nm, os.path.join(a.build, "haven.elf"))  # v22
         report["cpu_states"] = None if states is None else [state_name(x) for x in states]
         if states is None:
             print("  HAVEN's CPU states not in this image (observation; v22 rules H and K skipped, P as v21)")
@@ -1657,10 +1670,8 @@ def main():
         p_f, report["parked"] = compare_parked(snap["gic"], grant["gic"], served, idle, states)  # v21, v22
         f = drop_missing_on(f, {x["cpu"] for x in report["parked"] or []}) + p_f  # v21a
         f += compare_states(states, served, grant["gic"])  # v22
-        if states is not None:  # v22: drift names the CPU's state
-            cpu_f = [(s_, c_, d_ + f"; state {state_name(states[int(s_.split()[1])])}")
-                     if c_ == "CPU assignment drift" and int(s_.split()[1]) < len(states) else (s_, c_, d_)
-                     for s_, c_, d_ in cpu_f]
+        for c in halted_not_granted(states, grant["gic"]):  # v22a
+            print(f"  CPU {c}: halted by HAVEN, granted to no partition (observation)")
         if report["parked"] is None:
             print("  HAVEN's partition table not in this image (observation; v21 rule P skipped)")
         own = read_ownership(snap["image"], a.nm, os.path.join(a.build, "haven.elf"))  # v19
