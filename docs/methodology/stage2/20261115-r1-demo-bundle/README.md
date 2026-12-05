@@ -167,3 +167,23 @@ What this does not show: scenes A to C run the try release of 2026-11-15,
 whose read-back is the version of that day, not v22; the live demo would
 show the older read-back unless a newer try release is published before
 the freeze. That is a choice for the owner, recorded with the results.
+
+## Results of the December re-run (2026-12-05)
+
+Run 47476158973 at `7bc557b` (`main` with the expectations above), tag
+`r1-demo-20261205`, try release `try-20261115.1`. The macOS job got a
+runner at once (no re-run).
+
+| Row | Result | Evidence |
+| - | - | - |
+| J1 | **Holds** | `probe refused without credentials: the package is private`; bundle `haven-r1-demo-v0.6.0-731-g7bc557b.tar.gz` pushed; `anonymous fetch refused, as expected`; `MANIFEST: 16 files OK` on Ubuntu and `shasum -c` of the same on macOS; the try archive `OK` against its `SHA256SUMS` on both [F] |
+| J2 | **Holds** | Ubuntu, QEMU 8.2.2: `N = 2: OK (5 markers)`, `N = 3: OK (6 markers)` [F] |
+| J3 | **Holds** | macOS, QEMU 11.1.3 (unchanged since 2026-11-19): partition checks PASS 2 of 2; step 2 `RESULT enforced state matches the grant`; step 3 `RESULT 1 finding(s)`, the EL2 finding [F] |
+| J4 | **Holds** | macOS, QEMU 11.1.3, from the bundle built at `7bc557b`: `N = 2: OK (5 markers)`, `N = 3: OK (6 markers)` [F] |
+| J5 | **Holds** | no release or draft created (the release list is `try-20261115.1` and `v0.6.0`), no `r1-demo` Git tag; 3 min 16 s (03:59:03 to 04:02:19 UTC) [F] |
+
+Every scene still runs from CI-built inputs on the QEMU the live demo
+uses, at today's `main`. Open for the owner [P]: scenes A to C show the
+read-back of 2026-11-15. A try release built at the demo's freeze commit
+(`try-release.yml`, a draft the owner publishes) would make scenes B and C
+show the read-back the thesis evaluates (v22 or later).
