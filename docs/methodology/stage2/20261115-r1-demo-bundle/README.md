@@ -187,3 +187,24 @@ uses, at today's `main`. Open for the owner [P]: scenes A to C show the
 read-back of 2026-11-15. A try release built at the demo's freeze commit
 (`try-release.yml`, a draft the owner publishes) would make scenes B and C
 show the read-back the thesis evaluates (v22 or later).
+
+## A try release for the demo (2026-12-05, expectations before the run)
+
+Owner, 2026-12-05, on a try release at the freeze: "Approve, it's up to u
+so just do it by your way efficiently". The try bundle has not been built
+since `try-20261115.1` and no pull-request job builds it [F], so a release
+built only at the freeze could fail with no time to fix it. The release is
+built now, from today's `main`, so the January rehearsals already run the
+current read-back; at the freeze another one is cut only if read-back or
+the bundle changed after it.
+
+Run: `try-release.yml` at `main`, tag `try-20261205`; then the draft is
+published as a pre-release (owner-approved above); then `r1-demo.yml` at
+`main` with `try-tag` `try-20261205`.
+
+| Row | Check | Expected |
+| - | - | - |
+| K1 | the try release run | T1 to T6 as in `../20261113-e7-releases/`: the bundle's image is the checkout's, nothing private in the assets, a draft, both test jobs pass (QEMU 8.2.2 not strict, Homebrew QEMU strict) |
+| K2 | what try.sh prints | both partition checks PASS; step 2 "RESULT enforced state matches the grant" on Homebrew's QEMU; step 3 has the EL2 finding. Step 3's finding count is not predicted [?]: read-back has gained rules since 2026-11-15, and the count is recorded |
+| K3 | publishing | the release `try-20261205` is a public pre-release with a Git tag at the run's commit; `try-20261115.1` stays as it is |
+| K4 | the demo bundle with it | `r1-demo.yml` with `try-tag` `try-20261205`: J1 to J5 hold as on 2026-12-05, step 3 with K2's count |
