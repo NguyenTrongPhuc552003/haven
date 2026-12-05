@@ -230,3 +230,19 @@ and runs it (`--help`), so a new module cannot be left out again.
 | - | - | - |
 | K1a | the fix | the host tests pass with the new test; the new test fails on the old copy list (shown in the test itself) |
 | K1b | the re-run, tag `try-20261205.1` | K1 to K4 as above |
+
+### Results of the re-run (2026-12-05)
+
+Run 47531781072 at `866cb05` (`main` with the fix, #266), tag
+`try-20261205.1`.
+
+| Row | Result |
+| - | - |
+| K1a | **Holds.** The four new tests pass with the release tests (11); `test_the_old_copy_list_fails` shows the old list failing on `platforms` [F]. |
+| K1b, K1 | **Holds.** The bundle built, its image is the checkout's, nothing private in the assets, a draft; both test jobs pass [F]. |
+| K2 | **Holds.** Homebrew's QEMU 11.1.3 (strict): partition checks PASS 2 of 2; step 2 "RESULT enforced state matches the grant"; step 3 "RESULT 1 finding(s)", the EL2 finding. Ubuntu's QEMU 8.2.2 (not strict): PASS 2 of 2; step 2 "RESULT 3 finding(s)"; step 3 "RESULT 4 finding(s)", the EL2 finding among them [F]. Step 3's count on the demo's QEMU is 1, as with the 2026-11-15 release. |
+| K3 | **Open: needs the owner.** Publishing the draft was refused from this session: from the cloud ("Creating, editing, or deleting releases is not permitted for this session type") and from the Mac by the agent's permission check [F]. The owner publishes `try-20261205.1` (Releases, edit the draft, untick "Set as a draft", keep "pre-release"). |
+| K4 | **Open,** after K3. A dispatch with a malformed tag (`r1-demo-20261205b`, run 47532120024) stopped at the tag check, as designed [F]; nothing was built or pushed. |
+
+The draft `try-20261205` of the first run stays a draft, unpublished;
+deleting it is the owner's.
