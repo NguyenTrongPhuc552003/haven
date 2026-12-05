@@ -275,7 +275,23 @@ _Static_assert(sizeof(cpu_partition[0]) == 4,
 void hv_arch_set_cpu_partition(uint32_t cpu, hv_u32 partition)
 {
 	if (cpu < HV_ARCH_IRQ_MAX_CPUS)
-		cpu_partition[cpu] = partition;
+		__atomic_store_n(&cpu_partition[cpu], partition,
+				 __ATOMIC_SEQ_CST);
+}
+
+/* A copy of HAVEN's partition table, for stopping a partition as a whole:
+ * `out` holds at least 32 words; returns the number of CPUs. Sequentially
+ * consistent with the setter, so a CPU that publishes its entry and then
+ * reads its partition's "stopping" word, and a stopper that sets the word
+ * and then takes this copy, cannot both miss each other
+ * (20261205-partition-stop, v2). */
+_Static_assert(HV_ARCH_IRQ_MAX_CPUS <= 32U,
+	       "hv_partition_peers takes a 32-bit CPU mask");
+hv_u32 hv_arch_cpu_partition_copy(hv_u32 *out)
+{
+	for (hv_u32 c = 0U; c < HV_ARCH_IRQ_MAX_CPUS; c++)
+		out[c] = __atomic_load_n(&cpu_partition[c], __ATOMIC_SEQ_CST);
+	return HV_ARCH_IRQ_MAX_CPUS;
 }
 
 /* Each CPU's lifecycle state, HV_CPU_STATE_* (include/haven/cpu_state.h),
@@ -533,7 +549,8 @@ static uint64_t counter_now(void)
 	return v;
 }
 
-/* Ask `cpu` to stop its partition and park; 1 once it has, 0 after
+/* Ask `cpu` to stop its partition and park; 1 once it has committed to
+ * park (it parked, or it is stopping the partition itself), 0 after
  * timeout_us. */
 int hv_arch_stop_cpu(uint32_t cpu, uint64_t timeout_us)
 {
@@ -549,6 +566,14 @@ int hv_arch_stop_cpu(uint32_t cpu, uint64_t timeout_us)
 		if (__atomic_load_n(&cpu_stopped[cpu], __ATOMIC_ACQUIRE) != 0U)
 			return 1;
 	return 0;
+}
+
+/* The calling CPU is stopping its partition and will park: a peer that
+ * stops the same partition at the same time stops waiting for it. */
+void hv_arch_mark_stopped(uint32_t cpu)
+{
+	if (cpu < HV_ARCH_IRQ_MAX_CPUS)
+		__atomic_store_n(&cpu_stopped[cpu], 1U, __ATOMIC_RELEASE);
 }
 
 /* A CPU leaving HAVEN (CPU_OFF, SMP3): no stale request on its return. */

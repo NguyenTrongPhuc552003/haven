@@ -339,13 +339,15 @@ hv_s2_fault_action_t hv_s2_fault_action(hv_u64 esr)
  * are at frame+0..24 (save_minimal layout); the result goes back in x0.
  * A trapped SMC returns to the SMC itself, so ELR is moved past it. */
 /* Multi-vCPU partitions (src/core/partition.c, multi-vcpu.md): the vCPU
- * table of the partition on a CPU, starting one of its vCPUs, and stopping
- * its other vCPUs before it stops. Absent or NULL: one vCPU. */
+ * table of the partition on a CPU (absent or NULL: one vCPU) and starting
+ * one of its vCPUs. Stopping a partition's other CPUs is not optional, so
+ * its reference is strong: an ARM64 build without it does not link
+ * (20261205-partition-stop, deviation 1). */
 extern struct hv_psci_vcpus *hv_partition_vcpus(hv_u32 cpu)
 	__attribute__((weak));
 extern int hv_partition_start_vcpu(hv_u32 index, hv_u64 entry, hv_u64 context)
 	__attribute__((weak));
-extern void hv_partition_stop_vcpus(hv_u32 cpu) __attribute__((weak));
+extern void hv_partition_stop_others(hv_u32 cpu);
 extern void hv_partition_vcpu_off(hv_u32 cpu) __attribute__((weak));
 extern void hv_spin_lock(volatile uint32_t *lock);
 extern void hv_spin_unlock(volatile uint32_t *lock);
@@ -419,10 +421,9 @@ static void hv_handle_psci_call(hv_u32 ec, hv_u64 sp)
 		}
 	}
 	if (action != HV_PSCI_RESUME) {
-		/* A partition with several vCPUs stops the others first; each
+		/* A partition on several CPUs stops the others first; each
 		 * logs its own report before this CPU logs its own. */
-		if (v != NULL && hv_partition_stop_vcpus != NULL)
-			hv_partition_stop_vcpus(cpu);
+		hv_partition_stop_others(cpu);
 		/* Stop the partition: park this CPU at EL2 with exceptions
 		 * masked, as for a stage-2 instruction abort. A restart for
 		 * SYSTEM_RESET is not implemented yet. */
@@ -519,9 +520,11 @@ void hv_handle_sync(hv_u64 esr, hv_u64 far, hv_u64 sp)
 						  hv_arch_cpu_id()));
 
 			if (action == HV_S2F_STOP) {
-				/* Minimal stop: never return to the guest; park this
-				 * CPU at EL2 with exceptions still masked. Other CPUs
-				 * and partitions are not affected. */
+				/* Never return to the guest: the partition's other
+				 * CPUs stop, then this CPU parks at EL2 with
+				 * exceptions still masked. Other partitions are not
+				 * affected. */
+				hv_partition_stop_others(hv_arch_cpu_id());
 				if (hv_printk)
 					hv_printk(
 						"HAVEN: partition stopped after "

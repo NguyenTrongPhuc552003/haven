@@ -169,6 +169,36 @@ static void test_vcpus(void)
 	printf("[PASS] two vCPUs: CPU_ON rules, AFFINITY_INFO states, CPU_OFF\n");
 }
 
+/* 20261205-partition-stop: the CPUs that stop with a partition. */
+static void test_partition_peers(void)
+{
+	/* CPUs 0, 1: A; 2, 3: B; 4: none; 5: A */
+	const hv_u32 table[6] = {1U, 1U, 2U, 2U, 0U, 1U};
+
+	assert(hv_partition_peers(table, 6U, 0U) == ((1U << 1) | (1U << 5)));
+	assert(hv_partition_peers(table, 6U, 3U) == (1U << 2));
+	assert(hv_partition_peers(table, 6U, 2U) == (1U << 3));
+	/* a CPU running no partition stops nobody, nor does a bad index */
+	assert(hv_partition_peers(table, 6U, 4U) == 0U);
+	assert(hv_partition_peers(table, 6U, 6U) == 0U);
+	assert(hv_partition_peers(NULL, 6U, 0U) == 0U);
+	/* a table wider than the 32-bit mask is refused, not truncated */
+	{
+		hv_u32 wide[33] = {0};
+
+		wide[0] = 1U;
+		wide[1] = 1U;
+		assert(hv_partition_peers(wide, 33U, 0U) == 0U);
+	}
+	/* a partition on one CPU has no peers */
+	{
+		const hv_u32 one[3] = {1U, 0U, 2U};
+
+		assert(hv_partition_peers(one, 3U, 2U) == 0U);
+	}
+	printf("[PASS] a stopping partition's other CPUs, from the table\n");
+}
+
 int main(void)
 {
 	test_boot_probe();
@@ -176,6 +206,7 @@ int main(void)
 	test_stop();
 	test_unknown();
 	test_vcpus();
+	test_partition_peers();
 	printf("test_psci: all passed\n");
 	return 0;
 }

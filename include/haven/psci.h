@@ -99,6 +99,11 @@ hv_psci_action_t hv_psci_call_vcpus(const hv_u64 x[4], hv_u64 mpidr,
 				    hv_u64 *ret, struct hv_psci_vcpus *v,
 				    hv_u32 *index);
 
+/** CPUs to stop with the CPU `cpu` when its partition stops: a bit for
+ * every other CPU whose entry in HAVEN's partition table `table` (n CPUs)
+ * names the same partition; 0 if `cpu` runs none (20261205-partition-stop). */
+hv_u32 hv_partition_peers(const hv_u32 *table, hv_u32 n, hv_u32 cpu);
+
 /** Short name of a PSCI function ID for the log, or "?" */
 const char *hv_psci_name(hv_u32 fid);
 

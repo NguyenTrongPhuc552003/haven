@@ -1,0 +1,43 @@
+# Rows P2 to P5 of
+# docs/methodology/stage2/20261205-partition-stop/. Probe branch only, not for merge.
+name: probe partition stop
+
+on:
+  push:
+    branches: [probe/partition-stop]
+
+permissions:
+  contents: read
+
+jobs:
+  seeded:
+    name: ${{ matrix.variant }}
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [off1, abort0, off-both, off1-main, abort0-early, off-both-nomark]
+    steps:
+      - name: Install git, toolchains, QEMU and dtc
+        run: |
+          apt-get -o Acquire::Retries=5 update -qq
+          apt-get -o Acquire::Retries=5 install -y -qq --no-install-recommends \
+            git ca-certificates python3 make cmake ninja-build gcc libc6-dev \
+            gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu qemu-system-arm device-tree-compiler
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Probe
+        run: |
+          qemu-system-aarch64 --version | head -1
+          python3 docs/methodology/stage2/20261205-partition-stop/probe_stop.py "$PWD" out ${{ matrix.variant }} 25
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stop-${{ matrix.variant }}
+          path: out/runs.jsonl
+          retention-days: 14
+
