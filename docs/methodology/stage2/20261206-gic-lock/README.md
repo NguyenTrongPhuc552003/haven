@@ -72,3 +72,41 @@ record for the split follows, with these numbers as its baseline.
    parser found none [F, from the source; the UART logs stayed in the run's
    workspace]. The probe now prints with `%lu`, which `hv_printk` reads as
    64 bits; rows G1 to G4 are judged on the second run only.
+
+## Results (2026-12-06)
+
+Run 47622110774 on `probe/gic-lock` at `dcfecd1` (`main` at `d85cfac` with
+the format fix, plus the probe workflow), two shards of 13 boots per N.
+Counter frequency 62.5 MHz; each CPU's span (first acquisition to the
+report) was 0.92 to 1.63 s [F].
+
+| Row | Result |
+| - | - |
+| G1 | **Holds.** 52 of 52 boots reached KDAL's demand and the stop line with one PROBE-LOCK line per vCPU's CPU (CPUs 0 and 1 for N = 2; 0, 1 and 3 for N = 3, CPU 2 being partition B's) [F]. |
+| G2 | **Holds.** No acquisition found the lock held: 0 of 3354 (N = 2) and 0 of 4290 (N = 3) [F]. |
+| G3 | **Holds.** Waiting was at most 0.0079% (N = 2) and 0.0132% (N = 3) of a CPU's span in any boot; 0.0038% and 0.0034% over all boots [F]. |
+| G4 | **Does not hold for N = 3.** The largest single wait was 36.4 us (N = 2) and 125.8 us (N = 3) [F]. With no contended acquisition at all, these are uncontended trylocks plus two counter reads that took that long, which under TCG means the host thread was descheduled between the reads, not that a vCPU waited for another [I]. G4 measured the emulator, not the lock. |
+
+Other measurements [F]: each vCPU took the lock 31 to 101 times in a
+whole boot (CPU 0 91 to 101, the others 31 to 40); the lock was held for
+0.029% (N = 2) and 0.020% (N = 3) of the span, the longest hold 114.6 us
+and 128.4 us.
+
+### Decision (by the rule fixed before the run)
+
+G2 and G3 hold for N = 2 and N = 3, so **the lock stays**: the limit is
+closed as measured for QEMU, and the board run at G3 measures it again
+with 8 vCPUs (a G3 row in the records). Why the lock does not matter
+here [I]: Linux reaches the emulated distributor and redistributors about
+a hundred times per vCPU per boot, mostly while it sets the GIC up; the
+per-interrupt work (acknowledge, end of interrupt, SGIs) goes through the
+CPU interface's system registers, which HAVEN does not trap behind this
+lock. A guest that reconfigures SPIs often would load the lock more; that
+workload is not measured.
+
+### What this does not show
+
+- The board: 8 vCPUs, real caches and no host scheduler. TCG over-reports
+  waits and holds [I], so the board numbers should be lower per access,
+  but more vCPUs make collisions more likely.
+- Workloads other than boot, KDAL's tests and power-off.

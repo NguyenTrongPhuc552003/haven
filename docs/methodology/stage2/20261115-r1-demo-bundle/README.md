@@ -246,3 +246,10 @@ Run 47531781072 at `866cb05` (`main` with the fix, #266), tag
 
 The draft `try-20261205` of the first run stays a draft, unpublished;
 deleting it is the owner's.
+
+### K3 and K4 (2026-12-06)
+
+| Row | Result |
+| - | - |
+| K3 | **Holds.** The owner published `try-20261205.1` (pre-release, tag at `866cb05`); `try-20261115.1` unchanged; the failed draft `try-20261205` is gone [F]. |
+| K4 | **Holds.** Run 47621165382 at `f2e6557`, tag `r1-demo-20261206`, try tag `try-20261205.1`: the package probe refused without credentials and the anonymous fetch refused; `MANIFEST: 16 files OK`; Ubuntu's QEMU and Homebrew's QEMU 11.1.3 both N = 2 OK (5 markers) and N = 3 OK (6 markers); scenes A to C on 11.1.3: partition checks PASS 2 of 2, step 2 "RESULT enforced state matches the grant", step 3 "RESULT 1 finding(s)", the EL2 finding; 2 min 43 s [F]. The demo now runs the read-back the thesis evaluates. |
