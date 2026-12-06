@@ -88,7 +88,10 @@ Built only with `-DHAVEN_PART_A_VCPUS=2` and a Linux guest; the default
   state lives there once, and each vCPU's redistributor frame by its own
   model. Both CPUs map both frames (Linux scans them for its affinity);
   GICR_TYPER.Last is set on the last frame only. One spinlock serialises
-  all accesses to these models. Read-back needs no new symbols for this.
+  all accesses to these models. Measured 2026-12-06 with Linux on 2 and 3 vCPUs
+  (`../methodology/stage2/20261206-gic-lock/`): no acquisition of 7644
+  found it held, waiting under 0.014% of a CPU's time; it stays until the
+  board measurement with 8 vCPUs says otherwise. Read-back needs no new symbols for this.
 - **CPU_OFF** (since SMP3) marks the vCPU OFF, sets `cpu_partition` to
   none, resets the CPU's state, mailbox and request words and switches it
   off through the firmware's PSCI CPU_OFF; a later CPU_ON starts it again
