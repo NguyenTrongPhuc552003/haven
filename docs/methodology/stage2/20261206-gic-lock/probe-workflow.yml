@@ -1,0 +1,35 @@
+# Probe of docs/methodology/stage2/20261206-gic-lock (rows G1 to G4). Kept
+# with the record; it runs from a probe branch as
+# .github/workflows/probe-lock.yml and is never merged there.
+name: probe gic lock
+
+on:
+  push:
+    branches: [probe/gic-lock]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: lock probe shard ${{ matrix.shard }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pinned KDAL, SDK kernel, tools and kdal.ko
+        id: lp
+        uses: ./.github/actions/linux-partition
+      - name: Boot N = 2 and N = 3, 13 times each
+        env:
+          IMAGE: ${{ steps.lp.outputs.image }}
+        run: |
+          python3 docs/methodology/stage2/20261206-gic-lock/probe_lock.py "$PWD" "$PWD/kdal" \
+            "$IMAGE" "$PWD/kdal/kdal.ko" "build/lock-${{ matrix.shard }}" 13
