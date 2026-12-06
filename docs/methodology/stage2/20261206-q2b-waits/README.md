@@ -73,3 +73,40 @@ Each build runs on two CPU models, `cortex-a72` and `max`.
    interface, as `cortex-a72`), run for both builds at the same commits;
    Y3's decision rule applies to `cortex-a72` and `cortex-a57`. The `max`
    boot failure goes to the parking lot as its own question.
+
+## Results (2026-12-06)
+
+Runs: 47623441220 (`cortex-a72`, and the `max` cells of the deviation)
+and 47628078935 (`cortex-a57`), Ubuntu's QEMU 8.2.2, 25 boots per cell.
+"before" built `f7ccbc0` with E0's patch; "after" built `1250d2b` and
+`38e7feb`, which differ from each other in documents only [F, `git diff`
+over `src`, `arch`, `include` and `CMakeLists.txt` is empty].
+
+| Build | CPU model | Boots with a full wait | Full waits | Copy waits | Boots that reached the demand | "not delivered" |
+| - | - | - | - | - | - | - |
+| before | `cortex-a72` | 9 of 25 | 9 | (not counted) | 25 | 9, the same boots |
+| after | `cortex-a72` | 13 of 25 | 18 | 0 | 25 | 0 |
+| before | `cortex-a57` | 13 of 23 counted, 15 of 25 with the line | 14 | (not counted) | 23 | 15 |
+| after | `cortex-a57` | 13 of 25 | 18 | 0 | 25 | 0 |
+
+| Row | Result |
+| - | - |
+| Y1 | **Holds for "after", not for "before" on `cortex-a57`.** "after": 50 of 50 boots reached the demand with counts for both CPUs and no "not delivered" line [F]. "before", `cortex-a72`: "not delivered" in exactly the 9 boots with `hw-no-lr` above 0 [F]. "before", `cortex-a57`: 2 of 25 boots stalled at the 120 s limit with "PPI 27 on CPU 0 not delivered" and no demand, so they have no counts [F]; the other 23 match run for run. The `max` cells: deviation 1. |
+| Y2 | **H-count rejected.** Not one of the 36 "after" waits was a copy; every one found both LRs in use [F]. |
+| Y3 | **H-struct not supported; H-timing is the better account.** On `cortex-a72` "after" has 4 more boots with a full wait than "before" (13 against 9); on `cortex-a57` the same 13, or 2 fewer if "before"'s 2 stalled boots are counted (15) [F]. Neither model shows the 5-boot gap the rule asks for, and the sign differs [F]. On this runner the build before the change already overflowed in 9 to 15 of 25 boots, against 1 of 23 for the same build and patch on the Mac in E0 [F]: the rise from E0 to Q2b follows the environment (QEMU 11.1.3 on the Mac, 8.2.2 here) and the timing of the moment, not the change [I]. |
+| Y4 | **Holds.** At the last full wait the LRs held pending SGIs 0 and 1 in 26 of 29 CPU reports, and SGI 5 (pending or active) with SGI 0 or 1 in the other 3 [F]; the waiting interrupt was always PPI 27, the virtual timer [F]. |
+| Y5 | **Holds.** Nothing merged but this record [F]. |
+
+### What this changes
+
+- The LR record's open question is answered: the waits did not become more
+  frequent because of the change; with two LRs, Linux's two IPIs pending
+  at once fill both LRs often, and how often depends on the emulator and
+  its timing. A note there points here.
+- **New evidence for the change itself [F]:** before it, 2 of 25 boots on
+  `cortex-a57` stalled after HAVEN disabled CPU 0's timer, which E0 never
+  saw ("no stall" in E0's H1). After it, 0 of 75 boots on the two working
+  models stalled. Disabling an undeliverable timer is not only a lost
+  interrupt; it can stop a Linux boot.
+- Linux under HAVEN on `-cpu max` does not boot (deviation 1); parked as
+  its own question.

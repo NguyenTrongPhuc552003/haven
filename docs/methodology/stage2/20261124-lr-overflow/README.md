@@ -221,7 +221,11 @@ the pull request passes.
   (once each, always delivered later), against 1 of 23 in E0 before the
   change. A temporary log (not kept) showed the waiting interrupt: CPU 0's
   timer, PPI 27, with both LRs holding pending SGIs 0 and 1, so a genuine
-  overflow. Why it happens more often now is not known [?].
+  overflow. Why it happens more often now is not known [?]. Answered 2026-12-06
+  (`../20261206-q2b-waits/`): on one runner the build before the change
+  overflowed as often (9 to 15 of 25 boots); the rate follows the
+  environment and timing, not the change, and before it 2 of 25 boots
+  stalled.
 - S2-R38's patch no longer applies: it mutates the line that disabled an
   undeliverable PPI, which this change moved into the reworked handler.
   Its frozen-campaign verdicts stand; it is left out of Q7 rather than
