@@ -105,7 +105,7 @@ over `src`, `arch`, `include` and `CMakeLists.txt` is empty].
   its timing. A note there points here.
 - **New evidence for the change itself [F]:** before it, 2 of 25 boots on
   `cortex-a57` stalled after HAVEN disabled CPU 0's timer, which E0 never
-  saw ("no stall" in E0's H1). After it, 0 of 75 boots on the two working
+  saw ("no stall" in E0's H1). After it, 0 of 50 boots on the two working
   models stalled. Disabling an undeliverable timer is not only a lost
   interrupt; it can stop a Linux boot.
 - Linux under HAVEN on `-cpu max` does not boot (deviation 1); parked as
