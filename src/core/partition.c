@@ -892,6 +892,24 @@ extern void hv_arch_mark_stopped(uint32_t cpu);
 /* Set once a partition stops; read by its CPUs still in set-up. */
 static hv_u32 part_stopping[PART_MAX_ID];
 
+#define PART_CPU_TEXT (3U * 32U + 1U) /* " 31" per CPU, and the NUL */
+
+/* " 2 3": the CPUs of `mask` in ascending order, each after a space. */
+static void part_cpu_list(hv_u32 mask, char buf[PART_CPU_TEXT])
+{
+	hv_u32 at = 0U;
+
+	for (hv_u32 c = 0U; c < 32U; c++) {
+		if ((mask & (1U << c)) == 0U)
+			continue;
+		buf[at++] = ' ';
+		if (c >= 10U)
+			buf[at++] = (char)('0' + c / 10U);
+		buf[at++] = (char)('0' + c % 10U);
+	}
+	buf[at] = '\0';
+}
+
 /* The partition on `cpu` stops (SYSTEM_OFF, SYSTEM_RESET or a stage-2
  * abort): every other CPU HAVEN's partition table gives to it stops too,
  * before `cpu` parks (20261205-partition-stop). The "stopping" word goes
@@ -905,6 +923,7 @@ void hv_partition_stop_others(hv_u32 cpu)
 	hv_u32 table[32];
 	hv_u32 n = hv_arch_cpu_partition_copy(table);
 	hv_u32 peers;
+	hv_u32 missed = 0U;
 
 	if (cpu < n && table[cpu] != 0U && table[cpu] < PART_MAX_ID) {
 		__atomic_store_n(&part_stopping[table[cpu]], 1U,
@@ -915,10 +934,23 @@ void hv_partition_stop_others(hv_u32 cpu)
 	hv_arch_mark_stopped(cpu);
 	for (hv_u32 c = 0U; c < n; c++)
 		if ((peers & (1U << c)) != 0U &&
-		    !hv_arch_stop_cpu(c, PART_STOP_US))
+		    !hv_arch_stop_cpu(c, PART_STOP_US)) {
+			missed |= 1U << c;
 			hv_printk("HAVEN: CPU %u did not stop within %u ms\n",
 				  (unsigned)c,
 				  (unsigned)(PART_STOP_US / 1000U));
+		}
+	/* One line for the whole stop (20261206-stop-log): the per-CPU lines
+	 * may interleave with a guest's own UART output. */
+	if (cpu < n && table[cpu] != 0U) {
+		char on[PART_CPU_TEXT], off[PART_CPU_TEXT];
+
+		part_cpu_list((peers & ~missed) | (1U << cpu), on);
+		part_cpu_list(missed, off);
+		hv_printk(
+			"HAVEN: partition %u stopped on CPUs%s; did not stop:%s\n",
+			(unsigned)table[cpu], on, missed != 0U ? off : " none");
+	}
 }
 
 /* A CPU about to enter `partition` for the first time, its table entry

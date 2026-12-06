@@ -525,6 +525,10 @@ void hv_handle_sync(hv_u64 esr, hv_u64 far, hv_u64 sp)
 				 * exceptions still masked. Other partitions are not
 				 * affected. */
 				hv_partition_stop_others(hv_arch_cpu_id());
+				/* the interrupt report, as on the PSCI stop path
+				 * (20261206-stop-log) */
+				if (hv_arch_irq_report != NULL)
+					hv_arch_irq_report(hv_arch_cpu_id());
 				if (hv_printk)
 					hv_printk(
 						"HAVEN: partition stopped after "
