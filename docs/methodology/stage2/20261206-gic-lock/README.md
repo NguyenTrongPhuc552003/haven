@@ -62,3 +62,13 @@ record for the split follows, with these numbers as its baseline.
 - The instrumentation adds two counter reads and a trylock to each
   access; it cannot make contention look smaller than it is, only add a
   little hold time [I].
+
+## Deviation found in the first run (47621538784), before the second
+
+1. **No counts were read.** All 52 boots reached KDAL's demand and the
+   stop line, but no PROBE-LOCK line matched [F]. The probe printed with
+   `%llu`, and HAVEN's `hv_printk` takes one `l` only
+   (`src/common/printk.c`), so the numbers did not print as digits and the
+   parser found none [F, from the source; the UART logs stayed in the run's
+   workspace]. The probe now prints with `%lu`, which `hv_printk` reads as
+   64 bits; rows G1 to G4 are judged on the second run only.
