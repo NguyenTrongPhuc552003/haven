@@ -61,3 +61,15 @@ Each build runs on two CPU models, `cortex-a72` and `max`.
 - "before" uses E0's patch, which counts at injection; "after" counts at
   the wait. Both count one event per hardware interrupt that found no LR.
 - 25 boots per cell resolve a difference of about 5 boots only roughly.
+
+## Deviation found in the first run (47623441220), before the second
+
+1. **Linux does not boot with `-cpu max` under HAVEN.** In both `max`
+   cells, all 25 boots ran into the free boot's 120 s limit without KDAL's
+   demand and without HAVEN's counter lines, for the build before the LR
+   change and for today's `main` alike [F]. Why is not known [?]; the
+   C2-W32 probe ran `max` with HAVEN's own test guests, not Linux. The
+   second CPU model is therefore `cortex-a57` (Armv8.0, GICv3 CPU
+   interface, as `cortex-a72`), run for both builds at the same commits;
+   Y3's decision rule applies to `cortex-a72` and `cortex-a57`. The `max`
+   boot failure goes to the parking lot as its own question.
