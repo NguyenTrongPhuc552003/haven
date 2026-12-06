@@ -1,0 +1,38 @@
+# Probe of docs/methodology/stage2/20261206-q2b-waits (rows Y1 to Y5). Kept
+# with the record; it runs from a probe branch as
+# .github/workflows/probe-q2b.yml and is never merged there.
+name: probe q2b waits
+
+on:
+  push:
+    branches: [probe/q2b-waits]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: q2b ${{ matrix.variant }} ${{ matrix.cpu }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [before, after]
+        cpu: [cortex-a72, max]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Pinned KDAL, SDK kernel, tools and kdal.ko
+        id: lp
+        uses: ./.github/actions/linux-partition
+      - name: 25 boots, Linux on 2 vCPUs, two list registers
+        env:
+          IMAGE: ${{ steps.lp.outputs.image }}
+        run: |
+          python3 docs/methodology/stage2/20261206-q2b-waits/probe_q2b.py "$PWD" "$PWD/kdal" \
+            "$IMAGE" "$PWD/kdal/kdal.ko" "build/q2b" ${{ matrix.variant }} ${{ matrix.cpu }} 25
