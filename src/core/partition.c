@@ -892,12 +892,14 @@ extern void hv_arch_mark_stopped(uint32_t cpu);
 /* Set once a partition stops; read by its CPUs still in set-up. */
 static hv_u32 part_stopping[PART_MAX_ID];
 
+#define PART_CPU_TEXT (3U * 32U + 1U) /* " 31" per CPU, and the NUL */
+
 /* " 2 3": the CPUs of `mask` in ascending order, each after a space. */
-static void part_cpu_list(char *buf, hv_u32 size, hv_u32 mask)
+static void part_cpu_list(hv_u32 mask, char buf[PART_CPU_TEXT])
 {
 	hv_u32 at = 0U;
 
-	for (hv_u32 c = 0U; c < 32U && at + 4U <= size; c++) {
+	for (hv_u32 c = 0U; c < 32U; c++) {
 		if ((mask & (1U << c)) == 0U)
 			continue;
 		buf[at++] = ' ';
@@ -941,10 +943,10 @@ void hv_partition_stop_others(hv_u32 cpu)
 	/* One line for the whole stop (20261206-stop-log): the per-CPU lines
 	 * may interleave with a guest's own UART output. */
 	if (cpu < n && table[cpu] != 0U) {
-		char on[3U * 32U + 1U], off[3U * 32U + 1U];
+		char on[PART_CPU_TEXT], off[PART_CPU_TEXT];
 
-		part_cpu_list(on, sizeof(on), (peers & ~missed) | (1U << cpu));
-		part_cpu_list(off, sizeof(off), missed);
+		part_cpu_list((peers & ~missed) | (1U << cpu), on);
+		part_cpu_list(missed, off);
 		hv_printk(
 			"HAVEN: partition %u stopped on CPUs%s; did not stop:%s\n",
 			(unsigned)table[cpu], on, missed != 0U ? off : " none");
