@@ -82,15 +82,15 @@ void pl_report(void)
 	__asm__ volatile("mrs %0, cntfrq_el0" : "=r"(f));
 	for (uint32_t c = 0U; c < PL_CPUS; c++)
 		if (pl[c].acq != 0U)
-			hv_printk("PROBE-LOCK cpu=%u acq=%llu contended=%llu wait=%llu wait_max=%llu hold=%llu hold_max=%llu span=%llu freq=%llu\n",
-				  (unsigned)c, (unsigned long long)pl[c].acq,
-				  (unsigned long long)pl[c].contended,
-				  (unsigned long long)pl[c].wait,
-				  (unsigned long long)pl[c].wait_max,
-				  (unsigned long long)pl[c].hold,
-				  (unsigned long long)pl[c].hold_max,
-				  (unsigned long long)(now - pl[c].first),
-				  (unsigned long long)f);
+			hv_printk("PROBE-LOCK cpu=%u acq=%lu contended=%lu wait=%lu wait_max=%lu hold=%lu hold_max=%lu span=%lu freq=%lu\n",
+				  (unsigned)c, (unsigned long)pl[c].acq,
+				  (unsigned long)pl[c].contended,
+				  (unsigned long)pl[c].wait,
+				  (unsigned long)pl[c].wait_max,
+				  (unsigned long)pl[c].hold,
+				  (unsigned long)pl[c].hold_max,
+				  (unsigned long)(now - pl[c].first),
+				  (unsigned long)f);
 }
 '''
 STOP = "void hv_partition_stop_others(hv_u32 cpu)\n{\n"
