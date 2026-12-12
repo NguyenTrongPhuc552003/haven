@@ -72,3 +72,46 @@ LLVM's assembler [F, both read on 2026-12-12].
 | B5 | campaign: scenario 1's controls and 99 cases, scenario 2's controls, `linux3` | no disagreements; any verdict change listed with its cause [P: none, all run on `cortex-a72`] |
 | B6 | the Linux job, the R1 demo bundle run, the try bundle test | as before |
 | B7 | trusted code | +60 to +140 code lines |
+
+## Deviation and first results, before v2
+
+1. **The first build did not link** (CI on #282 at `44cdb5c`): the
+   struct assignment that clears `hv_el1_boot` became a `memset` call,
+   which HAVEN's freestanding link lacks; the host build hid it [F]. Fixed
+   at `f23aa2c` by clearing field by field.
+
+Probe run 48928983277 at `38b6340` (`f23aa2c` plus the probe workflow), 3
+boots per setting [F]:
+
+| Setting | Demand | "unhandled exception" | Summary line | SME traps |
+| - | - | - | - | - |
+| `cortex-a72`, `cortex-a57`, `cortex-a76`, `neoverse-n1`, `cortex-a710`, `neoverse-n2`, `max`, `max,sve=off,sme=off` | 3 of 3 each | none | "partition 1 stopped on CPUs 0 1; did not stop: none" | 0 |
+| `max`, control (API and APK left 0) | 0 of 3 | "unhandled exception from EL1 on CPU 0: EC 0x9, ESR 0x26000000, ELR ...; partition stopped" in 3 of 3 | "partition 1 stopped on CPUs 0; did not stop: none" | 0 |
+
+B3 and B4 hold at `f23aa2c`. The campaign at `f23aa2c` is running.
+
+## Independent review (2026-12-12, at `f23aa2c`)
+
+A read-only review agent: no blocker; every bit position, ID field and
+encoding checked against booting.rst, Linux's `sysreg` and Arm's XML.
+
+| # | Finding | Severity | Done in v2 |
+| - | - | - | - |
+| 1 | CNTVOFF_EL2 never written; booting.rst: "CNTVOFF must be programmed with a consistent value on all CPUs"; UNKNOWN at reset | should-fix | written 0 on every CPU |
+| 2 | CNTHCTL_EL2 read-modify-written keeps UNKNOWN fields (ECV and others on Armv9.2) | should-fix | written whole: EL1PCTEN and EL1PCEN, the rest 0 (as Linux's own nVHE EL2 setup) |
+| 3 | The stop on MOPS exceptions: a guest moving its own threads between its vCPUs (on a big.LITTLE SoC with different MOPS options) raises them, and Linux handles EL1 MOPS exceptions itself (`el1_mops`, `entry-common.c`) when MCE2 = 0 | should-fix | MCE2 left 0 so Linux handles them; MSCEn = 1. A deviation from booting.rst's MCE2 = 1, which asks the hypervisor to handle them; HAVEN never moves a vCPU, so it raises none of its own [I] |
+| 4 | Field-by-field clearing misses fields added later | should-fix | a `memset` shim next to the existing `memcpy` one; the struct is cleared by assignment again |
+| 5 | CPTR_EL2 bit 9 is RES1 (E2H = 0) but written 0; bit 12 (TSM) is RES1 when SME is absent | should-fix | RES1 includes bit 9; TSM = 1 when the CPU has no SME |
+| 6 | FGT n-bits not set are RES0 without their feature; BRBE's rows (and BRBCR_EL2) and FGT2's registers are left out | note | recorded as limits |
+| 7 | Hardening: SCTLR_EL2's EnIA, EnIB, EnDA, EnDB stay UNKNOWN; with API = 1 a guest can change the keys HAVEN's own signed returns would use, if the compiler emits PAC instructions | note | the four bits cleared; `-mbranch-protection=none` set for HAVEN's code |
+| 8 | Print the cause before the stop lines; add FAR and the mode, since the exception can come from EL0 | note | done ("from a guest at EL0/EL1") |
+| 9 | Code quality: compute HCR_EL2 once, named field constants, the PSCI stop path's own park loop, more tests (PAuth only through ISAR2, SME without FA64, S1PIE alone); MDCR_EL2 = 0 sets HPMN = 0, CONSTRAINED UNPREDICTABLE without FEAT_HPMN0 | note | HCR once; named fields; PSCI path uses `park_stopped`; the three tests; MDCR_EL2.HPMN = PMCR_EL0.N where PMUv3 exists |
+
+| Row | Check | Expected (v2) |
+| - | - | - |
+| B1a | host tests | pass with the added cases |
+| B2a | ARM64 build, boots, quality gate | pass |
+| B3a | B3's eight settings at v2 | as B3 |
+| B4a | the control at v2 | as B4, the line now naming FAR and the mode, printed before the summary line |
+| B5a | campaign at v2 | as B5 |
+| B7 | trusted code | over budget already (+140); recorded at v2 |
