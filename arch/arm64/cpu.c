@@ -3,6 +3,7 @@
 
 #include <asm/cpu_map.h>
 #include <asm/sysregs.h>
+#include <haven/boot_protocol.h>
 #include <stdint.h>
 
 /* -----------------------------------------------------------------------
@@ -18,7 +19,53 @@
  *   - CPTR_EL2:  allow FP/NEON in guests (TFP=0)
  *   - HSTR_EL2:  no system register traps
  *   - ICC_SRE_EL2: enable GICv3 system register interface
+ *   - the registers Linux's booting.rst asks of EL2 for a kernel entered
+ *     at EL1, per the CPU's features (el1_boot_protocol below)
  * ----------------------------------------------------------------------- */
+
+/* Write what hv_el1_boot_regs derives from this CPU's ID registers
+ * (docs/methodology/stage2/20261212-el1-boot-protocol/). Called after
+ * CPTR_EL2 leaves FP, SVE and SME untrapped, which ZCR_EL2 and SMCR_EL2
+ * writes need. Encodings: HCRX_EL2 S3_4_C1_C2_2, ZCR_EL2 S3_4_C1_C2_0,
+ * SMCR_EL2 S3_4_C1_C2_6, HFGRTR/HFGWTR/HFGITR_EL2 S3_4_C1_C1_4/5/6,
+ * HDFGRTR/HDFGWTR_EL2 S3_4_C3_C1_4/5, CNTHCTL_EL2 S3_4_C14_C1_0. */
+static void el1_boot_protocol(void)
+{
+	struct hv_id_regs id;
+	struct hv_el1_boot b;
+	uint64_t cnthctl;
+
+	__asm__ volatile("mrs %0, id_aa64pfr0_el1" : "=r"(id.pfr0));
+	__asm__ volatile("mrs %0, id_aa64pfr1_el1" : "=r"(id.pfr1));
+	__asm__ volatile("mrs %0, id_aa64isar1_el1" : "=r"(id.isar1));
+	__asm__ volatile("mrs %0, s3_0_c0_c6_2" : "=r"(id.isar2));
+	__asm__ volatile("mrs %0, id_aa64mmfr0_el1" : "=r"(id.mmfr0));
+	__asm__ volatile("mrs %0, id_aa64mmfr1_el1" : "=r"(id.mmfr1));
+	__asm__ volatile("mrs %0, s3_0_c0_c7_3" : "=r"(id.mmfr3));
+	__asm__ volatile("mrs %0, s3_0_c0_c4_5" : "=r"(id.smfr0));
+	hv_el1_boot_regs(&id, &b);
+
+	if (b.hcr_set != 0U)
+		write_sysreg(HCR_HAVEN_DEFAULT | b.hcr_set, hcr_el2);
+	if (b.has_hcrx)
+		__asm__ volatile("msr s3_4_c1_c2_2, %0" : : "r"(b.hcrx));
+	if (b.has_sve)
+		__asm__ volatile("msr s3_4_c1_c2_0, %0" : : "r"(b.zcr));
+	if (b.has_sme)
+		__asm__ volatile("msr s3_4_c1_c2_6, %0" : : "r"(b.smcr));
+	if (b.has_fgt) {
+		__asm__ volatile("msr s3_4_c1_c1_4, %0" : : "r"(b.hfgrtr));
+		__asm__ volatile("msr s3_4_c1_c1_5, %0" : : "r"(b.hfgwtr));
+		__asm__ volatile("msr s3_4_c1_c1_6, %0" : : "r"(b.hfgitr));
+		__asm__ volatile("msr s3_4_c3_c1_4, %0" : : "r"(b.hdfgrtr));
+		__asm__ volatile("msr s3_4_c3_c1_5, %0" : : "r"(b.hdfgwtr));
+	}
+	/* Architected timer: EL1 reads of the physical counter not trapped */
+	__asm__ volatile("mrs %0, s3_4_c14_c1_0" : "=r"(cnthctl));
+	__asm__ volatile("msr s3_4_c14_c1_0, %0" : : "r"(cnthctl | 1U));
+	isb();
+}
+
 void hv_arch_cpu_init(void)
 {
 	uint64_t hcr;
@@ -53,6 +100,8 @@ void hv_arch_cpu_init(void)
 	/* CPTR_EL2: TFP=0 so FP/SIMD is available to guests without trapping.
    * TZ=0 so SVE is available if present. RES1 bits must stay set. */
 	write_sysreg(CPTR_EL2_RES1, cptr_el2);
+	isb();
+	el1_boot_protocol();
 
 	/* HSTR_EL2: no system register traps (cp15 accessible at EL1). */
 	write_sysreg(HSTR_EL2_NONE, hstr_el2);

@@ -89,6 +89,7 @@ set(HAVEN_CORE_SRCS
     src/core/time/timer.c
     src/core/exc/el2_exceptions.c
     src/core/exc/psci.c
+    src/core/boot_protocol.c
     src/core/exc/mmio.c
     src/core/exc/sysreg_trap.c
     src/core/partition.c

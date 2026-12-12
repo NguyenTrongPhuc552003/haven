@@ -116,6 +116,13 @@ mkdir -p build/tests
 ./build/tests/test_psci
 
 "$CC_BIN" -std=c11 -Wall -Wextra -Werror -Iinclude \
+	tests/unit/test_boot_protocol.c \
+	src/core/boot_protocol.c \
+	-o build/tests/test_boot_protocol
+
+./build/tests/test_boot_protocol
+
+"$CC_BIN" -std=c11 -Wall -Wextra -Werror -Iinclude \
 	tests/unit/test_timer.c \
 	src/core/time/timer.c \
 	-o build/tests/test_timer

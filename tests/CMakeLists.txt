@@ -109,6 +109,10 @@ haven_test(test_mmio
     SRCS ${_T}/unit/test_mmio.c
          ${_S}/core/exc/mmio.c
 )
+haven_test(test_boot_protocol
+    SRCS ${_T}/unit/test_boot_protocol.c
+         ${_S}/core/boot_protocol.c
+)
 haven_test(test_psci
     SRCS ${_T}/unit/test_psci.c
          ${_S}/core/exc/psci.c

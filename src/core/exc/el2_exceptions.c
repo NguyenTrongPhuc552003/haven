@@ -349,6 +349,49 @@ extern int hv_partition_start_vcpu(hv_u32 index, hv_u64 entry, hv_u64 context)
 	__attribute__((weak));
 extern void hv_partition_stop_others(hv_u32 cpu);
 extern void hv_partition_vcpu_off(hv_u32 cpu) __attribute__((weak));
+
+/* A stop from EL1 that never returns to the guest: the partition's other
+ * CPUs stop, this CPU's interrupt report is printed (as on the PSCI stop
+ * path, 20261206-stop-log); the caller prints its own line, then
+ * park_stopped() parks this CPU at EL2 with exceptions still masked.
+ * Other partitions are not affected. */
+static void stop_partition_from_el1(hv_u32 cpu)
+{
+	hv_partition_stop_others(cpu);
+	if (hv_arch_irq_report != NULL)
+		hv_arch_irq_report(cpu);
+}
+
+static void __attribute__((noreturn)) park_stopped(void)
+{
+	cpu_state(HV_CPU_STATE_STOPPED);
+	for (;;) {
+		__asm__ volatile("wfe");
+	}
+}
+
+/* A synchronous exception from EL1 that nothing here handles: before
+ * 20261212-el1-boot-protocol it returned to the same instruction and the
+ * guest looped silently; now the partition stops with a line. A MOPS
+ * exception (EC 0x27) is named: HAVEN pins each vCPU to one physical CPU,
+ * so the option change that raises one should not occur. */
+static void __attribute__((noreturn)) unhandled_from_el1(hv_u64 esr)
+{
+	hv_u32 cpu = hv_arch_cpu_id();
+	hv_u32 ec = (hv_u32)((esr >> ESR_EC_SHIFT) & ESR_EC_MASK);
+	hv_u64 elr;
+
+	__asm__ volatile("mrs %0, elr_el2" : "=r"(elr));
+	stop_partition_from_el1(cpu);
+	if (hv_printk)
+		hv_printk(
+			"HAVEN: unhandled exception from EL1 on CPU %u: "
+			"EC 0x%x%s, ESR 0x%lx, ELR 0x%lx; partition stopped\n",
+			(unsigned)cpu, (unsigned)ec,
+			ec == 0x27U ? " (MOPS)" : "", (unsigned long)esr,
+			(unsigned long)elr);
+	park_stopped();
+}
 extern void hv_spin_lock(volatile uint32_t *lock);
 extern void hv_spin_unlock(volatile uint32_t *lock);
 static volatile uint32_t psci_vcpus_lock;
@@ -524,20 +567,13 @@ void hv_handle_sync(hv_u64 esr, hv_u64 far, hv_u64 sp)
 				 * CPUs stop, then this CPU parks at EL2 with
 				 * exceptions still masked. Other partitions are not
 				 * affected. */
-				hv_partition_stop_others(hv_arch_cpu_id());
-				/* the interrupt report, as on the PSCI stop path
-				 * (20261206-stop-log) */
-				if (hv_arch_irq_report != NULL)
-					hv_arch_irq_report(hv_arch_cpu_id());
+				stop_partition_from_el1(hv_arch_cpu_id());
 				if (hv_printk)
 					hv_printk(
 						"HAVEN: partition stopped after "
 						"stage-2 instruction abort; "
 						"CPU parked\n");
-				cpu_state(HV_CPU_STATE_STOPPED);
-				for (;;) {
-					__asm__ volatile("wfe");
-				}
+				park_stopped();
 			}
 
 			/* Denied access with a decodable syndrome: a load reads
@@ -567,6 +603,8 @@ void hv_handle_sync(hv_u64 esr, hv_u64 far, hv_u64 sp)
 			}
 			return;
 		}
+		if (global_handlers[HV_EXC_SYNC] == NULL)
+			unhandled_from_el1(esr);
 	}
 #endif
 
