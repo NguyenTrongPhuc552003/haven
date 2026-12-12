@@ -1,0 +1,38 @@
+# Probe of docs/methodology/stage2/20261212-cpu-max (rows X1 to X3). Kept
+# with the record; it runs from a probe branch as
+# .github/workflows/probe-max.yml and is never merged there.
+name: probe cpu max
+
+on:
+  push:
+    branches: [probe/cpu-max]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: cpu ${{ matrix.cpu }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        cpu: [cortex-a72, max, "max,pauth=off", "max,sve=off,sme=off", "max,pauth=off,sve=off,sme=off",
+              cortex-a76, neoverse-n1, cortex-a710, neoverse-n2]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pinned KDAL, SDK kernel, tools and kdal.ko
+        id: lp
+        uses: ./.github/actions/linux-partition
+      - name: QEMU and its CPU models
+        run: qemu-system-aarch64 --version | head -1 && qemu-system-aarch64 -cpu help | tr -s ' \n' ' '
+      - name: Two boots with -cpu ${{ matrix.cpu }}
+        env:
+          IMAGE: ${{ steps.lp.outputs.image }}
+        run: |
+          python3 docs/methodology/stage2/20261212-cpu-max/probe_max.py "$PWD" "$PWD/kdal" \
+            "$IMAGE" "$PWD/kdal/kdal.ko" "build/max" "${{ matrix.cpu }}" 2
