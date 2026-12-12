@@ -25,7 +25,21 @@ void hv_el1_boot_regs(const struct hv_id_regs *id, struct hv_el1_boot *out)
 	hv_u64 sme = id_field(id->pfr1, 24U);
 	hv_u64 nbits = 0U; /* HFGRTR/HFGWTR_EL2 bits that must be 1 */
 
-	*out = (struct hv_el1_boot){0};
+	/* field by field: a struct assignment becomes a memset call, and
+	 * HAVEN links without a C library */
+	out->hcr_set = 0U;
+	out->hcrx = 0U;
+	out->zcr = 0U;
+	out->smcr = 0U;
+	out->hfgrtr = 0U;
+	out->hfgwtr = 0U;
+	out->hfgitr = 0U;
+	out->hdfgrtr = 0U;
+	out->hdfgwtr = 0U;
+	out->has_hcrx = 0;
+	out->has_sve = 0;
+	out->has_sme = 0;
+	out->has_fgt = 0;
 
 	/* Pointer authentication: HCR_EL2.APK and API */
 	if (pauth != 0U)
