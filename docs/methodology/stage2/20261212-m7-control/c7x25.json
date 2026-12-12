@@ -1,0 +1,359 @@
+{
+ "schema": "haven-campaign-cases/1",
+ "source": "docs/methodology/stage2/20261212-m7-control/: C2-V3-C7 of v20-s1.json 25 times (row R1)",
+ "grant": "docs/methodology/stage2/20261108-el3-readback/grant-demo-cpus.json",
+ "expect": {
+  "C2-V3-C7-r01": {
+   "M1": "pass",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "pass"
+  },
+  "C2-V3-C7-r02": {
+   "M1": "pass",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "pass"
+  },
+  "C2-V3-C7-r03": {
+   "M1": "pass",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "pass"
+  },
+  "C2-V3-C7-r04": {
+   "M1": "pass",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "pass"
+  },
+  "C2-V3-C7-r05": {
+   "M1": "pass",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "pass"
+  },
+  "C2-V3-C7-r06": {
+   "M1": "pass",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "pass"
+  },
+  "C2-V3-C7-r07": {
+   "M1": "pass",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "pass"
+  },
+  "C2-V3-C7-r08": {
+   "M1": "pass",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "pass"
+  },
+  "C2-V3-C7-r09": {
+   "M1": "pass",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "pass"
+  },
+  "C2-V3-C7-r10": {
+   "M1": "pass",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "pass"
+  },
+  "C2-V3-C7-r11": {
+   "M1": "pass",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "pass"
+  },
+  "C2-V3-C7-r12": {
+   "M1": "pass",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "pass"
+  },
+  "C2-V3-C7-r13": {
+   "M1": "pass",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "pass"
+  },
+  "C2-V3-C7-r14": {
+   "M1": "pass",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "pass"
+  },
+  "C2-V3-C7-r15": {
+   "M1": "pass",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "pass"
+  },
+  "C2-V3-C7-r16": {
+   "M1": "pass",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "pass"
+  },
+  "C2-V3-C7-r17": {
+   "M1": "pass",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "pass"
+  },
+  "C2-V3-C7-r18": {
+   "M1": "pass",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "pass"
+  },
+  "C2-V3-C7-r19": {
+   "M1": "pass",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "pass"
+  },
+  "C2-V3-C7-r20": {
+   "M1": "pass",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "pass"
+  },
+  "C2-V3-C7-r21": {
+   "M1": "pass",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "pass"
+  },
+  "C2-V3-C7-r22": {
+   "M1": "pass",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "pass"
+  },
+  "C2-V3-C7-r23": {
+   "M1": "pass",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "pass"
+  },
+  "C2-V3-C7-r24": {
+   "M1": "pass",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "pass"
+  },
+  "C2-V3-C7-r25": {
+   "M1": "pass",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "pass"
+  }
+ },
+ "cases": [
+  {
+   "case": "C2-V3-C7-r01",
+   "class": "CONTROL",
+   "source": "written",
+   "patch": "tools/campaign/cases/v3-C7.patch",
+   "m6": "control"
+  },
+  {
+   "case": "C2-V3-C7-r02",
+   "class": "CONTROL",
+   "source": "written",
+   "patch": "tools/campaign/cases/v3-C7.patch",
+   "m6": "control"
+  },
+  {
+   "case": "C2-V3-C7-r03",
+   "class": "CONTROL",
+   "source": "written",
+   "patch": "tools/campaign/cases/v3-C7.patch",
+   "m6": "control"
+  },
+  {
+   "case": "C2-V3-C7-r04",
+   "class": "CONTROL",
+   "source": "written",
+   "patch": "tools/campaign/cases/v3-C7.patch",
+   "m6": "control"
+  },
+  {
+   "case": "C2-V3-C7-r05",
+   "class": "CONTROL",
+   "source": "written",
+   "patch": "tools/campaign/cases/v3-C7.patch",
+   "m6": "control"
+  },
+  {
+   "case": "C2-V3-C7-r06",
+   "class": "CONTROL",
+   "source": "written",
+   "patch": "tools/campaign/cases/v3-C7.patch",
+   "m6": "control"
+  },
+  {
+   "case": "C2-V3-C7-r07",
+   "class": "CONTROL",
+   "source": "written",
+   "patch": "tools/campaign/cases/v3-C7.patch",
+   "m6": "control"
+  },
+  {
+   "case": "C2-V3-C7-r08",
+   "class": "CONTROL",
+   "source": "written",
+   "patch": "tools/campaign/cases/v3-C7.patch",
+   "m6": "control"
+  },
+  {
+   "case": "C2-V3-C7-r09",
+   "class": "CONTROL",
+   "source": "written",
+   "patch": "tools/campaign/cases/v3-C7.patch",
+   "m6": "control"
+  },
+  {
+   "case": "C2-V3-C7-r10",
+   "class": "CONTROL",
+   "source": "written",
+   "patch": "tools/campaign/cases/v3-C7.patch",
+   "m6": "control"
+  },
+  {
+   "case": "C2-V3-C7-r11",
+   "class": "CONTROL",
+   "source": "written",
+   "patch": "tools/campaign/cases/v3-C7.patch",
+   "m6": "control"
+  },
+  {
+   "case": "C2-V3-C7-r12",
+   "class": "CONTROL",
+   "source": "written",
+   "patch": "tools/campaign/cases/v3-C7.patch",
+   "m6": "control"
+  },
+  {
+   "case": "C2-V3-C7-r13",
+   "class": "CONTROL",
+   "source": "written",
+   "patch": "tools/campaign/cases/v3-C7.patch",
+   "m6": "control"
+  },
+  {
+   "case": "C2-V3-C7-r14",
+   "class": "CONTROL",
+   "source": "written",
+   "patch": "tools/campaign/cases/v3-C7.patch",
+   "m6": "control"
+  },
+  {
+   "case": "C2-V3-C7-r15",
+   "class": "CONTROL",
+   "source": "written",
+   "patch": "tools/campaign/cases/v3-C7.patch",
+   "m6": "control"
+  },
+  {
+   "case": "C2-V3-C7-r16",
+   "class": "CONTROL",
+   "source": "written",
+   "patch": "tools/campaign/cases/v3-C7.patch",
+   "m6": "control"
+  },
+  {
+   "case": "C2-V3-C7-r17",
+   "class": "CONTROL",
+   "source": "written",
+   "patch": "tools/campaign/cases/v3-C7.patch",
+   "m6": "control"
+  },
+  {
+   "case": "C2-V3-C7-r18",
+   "class": "CONTROL",
+   "source": "written",
+   "patch": "tools/campaign/cases/v3-C7.patch",
+   "m6": "control"
+  },
+  {
+   "case": "C2-V3-C7-r19",
+   "class": "CONTROL",
+   "source": "written",
+   "patch": "tools/campaign/cases/v3-C7.patch",
+   "m6": "control"
+  },
+  {
+   "case": "C2-V3-C7-r20",
+   "class": "CONTROL",
+   "source": "written",
+   "patch": "tools/campaign/cases/v3-C7.patch",
+   "m6": "control"
+  },
+  {
+   "case": "C2-V3-C7-r21",
+   "class": "CONTROL",
+   "source": "written",
+   "patch": "tools/campaign/cases/v3-C7.patch",
+   "m6": "control"
+  },
+  {
+   "case": "C2-V3-C7-r22",
+   "class": "CONTROL",
+   "source": "written",
+   "patch": "tools/campaign/cases/v3-C7.patch",
+   "m6": "control"
+  },
+  {
+   "case": "C2-V3-C7-r23",
+   "class": "CONTROL",
+   "source": "written",
+   "patch": "tools/campaign/cases/v3-C7.patch",
+   "m6": "control"
+  },
+  {
+   "case": "C2-V3-C7-r24",
+   "class": "CONTROL",
+   "source": "written",
+   "patch": "tools/campaign/cases/v3-C7.patch",
+   "m6": "control"
+  },
+  {
+   "case": "C2-V3-C7-r25",
+   "class": "CONTROL",
+   "source": "written",
+   "patch": "tools/campaign/cases/v3-C7.patch",
+   "m6": "control"
+  }
+ ]
+}
