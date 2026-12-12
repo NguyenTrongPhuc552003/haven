@@ -60,14 +60,13 @@ static void test_max(void)
 	id.smfr0 = 1ULL << 63; /* FA64 */
 	hv_el1_boot_regs(&id, &b);
 	assert(b.hcr_set == (HV_HCR_API | HV_HCR_APK));
-	assert(b.has_hcrx &&
-	       b.hcrx == (HV_HCRX_MSCEN | HV_HCRX_MCE2 | HV_HCRX_TCR2EN));
+	assert(b.has_hcrx && b.hcrx == (HV_HCRX_MSCEN | HV_HCRX_TCR2EN));
 	assert(b.has_sme && b.smcr == (0xFU | HV_SMCR_FA64 | HV_SMCR_EZT0));
 	assert(b.has_fgt);
 	assert(b.hfgrtr == (HV_HFGxTR_NTPIDR2_EL0 | HV_HFGxTR_NSMPRI_EL1 |
 			    HV_HFGxTR_NPIR_EL1 | HV_HFGxTR_NPIRE0_EL1));
 	assert(b.hfgwtr == b.hfgrtr);
-	printf("[PASS] every row: HCRX MOPS and TCR2, SME, fine-grained n-bits\n");
+	printf("[PASS] every row: HCRX MSCEn (no MCE2) and TCR2En, SME, n-bits\n");
 }
 
 /* HCX without MOPS or TCR2 still writes HCRX_EL2 (UNKNOWN at reset). */
@@ -86,11 +85,38 @@ static void test_hcx_alone(void)
 	printf("[PASS] HCX alone: HCRX_EL2 = 0; SME alone: SMCR only\n");
 }
 
+/* The cases the review asked for (B1a). */
+static void test_more(void)
+{
+	struct hv_id_regs id = {0};
+	struct hv_el1_boot b;
+
+	id.isar2 = F(1, 8); /* PAuth through GPA3 only */
+	hv_el1_boot_regs(&id, &b);
+	assert(b.hcr_set == (HV_HCR_API | HV_HCR_APK));
+
+	id.isar2 = 0U;
+	id.pfr1 = F(1, 24); /* SME without FA64, with FGT */
+	id.mmfr0 = F(1, 56);
+	hv_el1_boot_regs(&id, &b);
+	assert(b.smcr == 0xFU);
+	assert(b.hfgrtr == (HV_HFGxTR_NTPIDR2_EL0 | HV_HFGxTR_NSMPRI_EL1));
+
+	id.pfr1 = 0U; /* S1PIE alone, with FGT */
+	id.mmfr3 = F(1, 8);
+	hv_el1_boot_regs(&id, &b);
+	assert(!b.has_sme && !b.has_hcrx);
+	assert(b.hfgrtr == (HV_HFGxTR_NPIR_EL1 | HV_HFGxTR_NPIRE0_EL1));
+	assert(b.hfgwtr == b.hfgrtr);
+	printf("[PASS] PAuth via GPA3, SME without FA64, S1PIE alone\n");
+}
+
 int main(void)
 {
 	test_none();
 	test_a710();
 	test_max();
 	test_hcx_alone();
+	test_more();
 	return 0;
 }

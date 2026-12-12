@@ -17,16 +17,24 @@ static hv_u64 id_field(hv_u64 reg, unsigned int lo)
 	return (reg >> lo) & 0xFULL;
 }
 
+/* Every field of struct hv_el1_boot is cleared below one by one (a struct
+ * assignment would become a memset call, which HAVEN's freestanding link
+ * lacks); a new field changes the size and stops the build here. */
+_Static_assert(sizeof(struct hv_el1_boot) ==
+		       9U * sizeof(hv_u64) + 4U * sizeof(int),
+	       "clear the new field of struct hv_el1_boot below");
+
 void hv_el1_boot_regs(const struct hv_id_regs *id, struct hv_el1_boot *out)
 {
-	hv_u64 pauth = id_field(id->isar1, 4U) | id_field(id->isar1, 8U) |
-		       id_field(id->isar1, 24U) | id_field(id->isar1, 28U) |
-		       id_field(id->isar2, 8U) | id_field(id->isar2, 12U);
-	hv_u64 sme = id_field(id->pfr1, 24U);
+	hv_u64 pauth = id_field(id->isar1, HV_ID_ISAR1_APA) |
+		       id_field(id->isar1, HV_ID_ISAR1_API) |
+		       id_field(id->isar1, HV_ID_ISAR1_GPA) |
+		       id_field(id->isar1, HV_ID_ISAR1_GPI) |
+		       id_field(id->isar2, HV_ID_ISAR2_GPA3) |
+		       id_field(id->isar2, HV_ID_ISAR2_APA3);
+	hv_u64 sme = id_field(id->pfr1, HV_ID_PFR1_SME);
 	hv_u64 nbits = 0U; /* HFGRTR/HFGWTR_EL2 bits that must be 1 */
 
-	/* field by field: a struct assignment becomes a memset call, and
-	 * HAVEN links without a C library */
 	out->hcr_set = 0U;
 	out->hcrx = 0U;
 	out->zcr = 0U;
@@ -46,17 +54,19 @@ void hv_el1_boot_regs(const struct hv_id_regs *id, struct hv_el1_boot *out)
 		out->hcr_set |= HV_HCR_APK | HV_HCR_API;
 
 	/* FEAT_HCX: HCRX_EL2 is written (its reset value is UNKNOWN), with
-	 * MOPS (MSCEn, MCE2) and TCR2 (TCR2En) where present */
-	if (id_field(id->mmfr1, 40U) != 0U) {
+	 * MOPS's MSCEn and TCR2's TCR2En where present. MCE2 stays 0: MOPS
+	 * exceptions from EL1 go to Linux's own handler (el1_mops); HAVEN never
+	 * moves a vCPU, so it raises none of its own (the record's review 3). */
+	if (id_field(id->mmfr1, HV_ID_MMFR1_HCX) != 0U) {
 		out->has_hcrx = 1;
-		if (id_field(id->isar2, 16U) != 0U)
-			out->hcrx |= HV_HCRX_MSCEN | HV_HCRX_MCE2;
-		if (id_field(id->mmfr3, 0U) != 0U)
+		if (id_field(id->isar2, HV_ID_ISAR2_MOPS) != 0U)
+			out->hcrx |= HV_HCRX_MSCEN;
+		if (id_field(id->mmfr3, HV_ID_MMFR3_TCRX) != 0U)
 			out->hcrx |= HV_HCRX_TCR2EN;
 	}
 
 	/* SVE: one ZCR_EL2.LEN on every CPU */
-	if (id_field(id->pfr0, 32U) != 0U) {
+	if (id_field(id->pfr0, HV_ID_PFR0_SVE) != 0U) {
 		out->has_sve = 1;
 		out->zcr = HV_SVE_SME_LEN_MAX;
 	}
@@ -66,7 +76,7 @@ void hv_el1_boot_regs(const struct hv_id_regs *id, struct hv_el1_boot *out)
 	if (sme != 0U) {
 		out->has_sme = 1;
 		out->smcr = HV_SVE_SME_LEN_MAX;
-		if ((id->smfr0 >> 63) != 0U)
+		if ((id->smfr0 >> HV_ID_SMFR0_FA64) != 0U)
 			out->smcr |= HV_SMCR_FA64;
 		if (sme >= 2U)
 			out->smcr |= HV_SMCR_EZT0;
@@ -74,12 +84,13 @@ void hv_el1_boot_regs(const struct hv_id_regs *id, struct hv_el1_boot *out)
 	}
 
 	/* S1PIE: PIR_EL1 and PIRE0_EL1 not trapped */
-	if (id_field(id->mmfr3, 8U) != 0U)
+	if (id_field(id->mmfr3, HV_ID_MMFR3_S1PIE) != 0U)
 		nbits |= HV_HFGxTR_NPIR_EL1 | HV_HFGxTR_NPIRE0_EL1;
 
 	/* FEAT_FGT: the fine-grained trap registers are written (UNKNOWN at
-	 * reset): the n-bits above set, every other bit 0, so nothing traps */
-	if (id_field(id->mmfr0, 56U) != 0U) {
+	 * reset): the n-bits above set, every other bit 0, so nothing traps
+	 * (FGT2's registers are not written: the record's limits) */
+	if (id_field(id->mmfr0, HV_ID_MMFR0_FGT) != 0U) {
 		out->has_fgt = 1;
 		out->hfgrtr = nbits;
 		out->hfgwtr = nbits;

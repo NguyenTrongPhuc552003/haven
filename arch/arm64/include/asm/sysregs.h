@@ -154,7 +154,10 @@
 /* CPTR_EL2 - Architectural Feature Trap Register EL2 */
 #define CPTR_EL2_TFP (UINT64_C(1) << 10) /* Trap FP/SIMD at EL1/EL0 */
 #define CPTR_EL2_TZ (UINT64_C(1) << 8) /* Trap SVE */
-#define CPTR_EL2_RES1 ((UINT64_C(1) << 13) | (UINT64_C(0xff) << 0))
+#define CPTR_EL2_TSM (UINT64_C(1) << 12) /* Trap SME; RES1 without SME */
+/* E2H = 0 format: bits 13, 9 and 7:0 RES1 (Arm XML, CPTR_EL2) */
+#define CPTR_EL2_RES1 \
+	((UINT64_C(1) << 13) | (UINT64_C(1) << 9) | (UINT64_C(0xff) << 0))
 
 /* HSTR_EL2 - Hypervisor System Trap Register */
 #define HSTR_EL2_T15 (UINT64_C(1) << 15) /* Trap CP15 */

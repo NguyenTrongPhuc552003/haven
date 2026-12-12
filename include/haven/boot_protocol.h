@@ -44,7 +44,6 @@ struct hv_el1_boot {
 /* HCR_EL2 and HCRX_EL2 bits used by the rows */
 #define HV_HCR_APK (1ULL << 40)
 #define HV_HCR_API (1ULL << 41)
-#define HV_HCRX_MCE2 (1ULL << 10)
 #define HV_HCRX_MSCEN (1ULL << 11)
 #define HV_HCRX_TCR2EN (1ULL << 14)
 /* HFGRTR_EL2 / HFGWTR_EL2 negative-polarity bits (1: no trap) */
@@ -56,6 +55,22 @@ struct hv_el1_boot {
 #define HV_SMCR_EZT0 (1ULL << 30)
 #define HV_SMCR_FA64 (1ULL << 31)
 #define HV_SVE_SME_LEN_MAX 0xFULL /* LEN [3:0]; CPUs clamp to what they have */
+
+/* ID register fields the rows read (bit position of a 4-bit field) */
+#define HV_ID_ISAR1_APA 4U
+#define HV_ID_ISAR1_API 8U
+#define HV_ID_ISAR1_GPA 24U
+#define HV_ID_ISAR1_GPI 28U
+#define HV_ID_ISAR2_GPA3 8U
+#define HV_ID_ISAR2_APA3 12U
+#define HV_ID_ISAR2_MOPS 16U
+#define HV_ID_MMFR0_FGT 56U
+#define HV_ID_MMFR1_HCX 40U
+#define HV_ID_MMFR3_TCRX 0U
+#define HV_ID_MMFR3_S1PIE 8U
+#define HV_ID_PFR0_SVE 32U
+#define HV_ID_PFR1_SME 24U
+#define HV_ID_SMFR0_FA64 63U /* a 1-bit field */
 
 /** Fill `out` from `id`: the rows of booting.rst this HAVEN implements. */
 void hv_el1_boot_regs(const struct hv_id_regs *id, struct hv_el1_boot *out);

@@ -75,7 +75,7 @@ LLVM's assembler [F, both read on 2026-12-12].
 
 ## Deviation and first results, before v2
 
-1. **The first build did not link** (CI on #282 at `44cdb5c`): the
+1. **The first build did not link** (CI on #282 at `bfa567e`): the
    struct assignment that clears `hv_el1_boot` became a `memset` call,
    which HAVEN's freestanding link lacks; the host build hid it [F]. Fixed
    at `f23aa2c` by clearing field by field.
@@ -100,7 +100,7 @@ encoding checked against booting.rst, Linux's `sysreg` and Arm's XML.
 | 1 | CNTVOFF_EL2 never written; booting.rst: "CNTVOFF must be programmed with a consistent value on all CPUs"; UNKNOWN at reset | should-fix | written 0 on every CPU |
 | 2 | CNTHCTL_EL2 read-modify-written keeps UNKNOWN fields (ECV and others on Armv9.2) | should-fix | written whole: EL1PCTEN and EL1PCEN, the rest 0 (as Linux's own nVHE EL2 setup) |
 | 3 | The stop on MOPS exceptions: a guest moving its own threads between its vCPUs (on a big.LITTLE SoC with different MOPS options) raises them, and Linux handles EL1 MOPS exceptions itself (`el1_mops`, `entry-common.c`) when MCE2 = 0 | should-fix | MCE2 left 0 so Linux handles them; MSCEn = 1. A deviation from booting.rst's MCE2 = 1, which asks the hypervisor to handle them; HAVEN never moves a vCPU, so it raises none of its own [I] |
-| 4 | Field-by-field clearing misses fields added later | should-fix | a `memset` shim next to the existing `memcpy` one; the struct is cleared by assignment again |
+| 4 | Field-by-field clearing misses fields added later | should-fix | a size assertion beside the field-by-field clearing, so a new field stops the build until it is cleared (changed from the shim first planned: a shim's own loop could be turned back into a `memset` call by GCC) |
 | 5 | CPTR_EL2 bit 9 is RES1 (E2H = 0) but written 0; bit 12 (TSM) is RES1 when SME is absent | should-fix | RES1 includes bit 9; TSM = 1 when the CPU has no SME |
 | 6 | FGT n-bits not set are RES0 without their feature; BRBE's rows (and BRBCR_EL2) and FGT2's registers are left out | note | recorded as limits |
 | 7 | Hardening: SCTLR_EL2's EnIA, EnIB, EnDA, EnDB stay UNKNOWN; with API = 1 a guest can change the keys HAVEN's own signed returns would use, if the compiler emits PAC instructions | note | the four bits cleared; `-mbranch-protection=none` set for HAVEN's code |

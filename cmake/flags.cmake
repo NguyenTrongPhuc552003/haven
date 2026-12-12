@@ -14,6 +14,9 @@ set(HAVEN_ARM64_CFLAGS
     -nostdlib
     -march=armv8-a
     -mgeneral-regs-only
+    # No PAC/BTI in HAVEN's own code: with HCR_EL2.API = 1 a guest sets the
+    # keys EL2 would sign with (20261212-el1-boot-protocol, review 7).
+    -mbranch-protection=none
     # Read-modify-write atomics inline (LDXR/STXR), not calls to libgcc's
     # outline helpers, which a freestanding image does not link.
     -mno-outline-atomics
