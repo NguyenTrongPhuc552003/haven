@@ -1,0 +1,41 @@
+# Probe of docs/methodology/stage2/20261212-cpu-max (rows W1 to W3). Kept
+# with the record; it runs from a probe branch as
+# .github/workflows/probe-max3.yml and is never merged there.
+name: probe cpu max 3
+
+on:
+  push:
+    branches: [probe/cpu-max-3]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: cpu ${{ matrix.cpu }} fix ${{ matrix.fix }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {cpu: cortex-a72, fix: both}
+          - {cpu: "max,pauth=off,sve=off,sme=off", fix: mops}
+          - {cpu: "max,sve=off,sme=off", fix: pac}
+          - {cpu: "max,sve=off,sme=off", fix: both}
+          - {cpu: cortex-a710, fix: pac}
+          - {cpu: max, fix: both}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pinned KDAL, SDK kernel, tools and kdal.ko
+        id: lp
+        uses: ./.github/actions/linux-partition
+      - name: Two boots with -cpu ${{ matrix.cpu }} and the ${{ matrix.fix }} change
+        env:
+          IMAGE: ${{ steps.lp.outputs.image }}
+        run: |
+          python3 docs/methodology/stage2/20261212-cpu-max/probe_max3.py "$PWD" "$PWD/kdal" \
+            "$IMAGE" "$PWD/kdal/kdal.ko" "build/max3" "${{ matrix.cpu }}" ${{ matrix.fix }} 2
