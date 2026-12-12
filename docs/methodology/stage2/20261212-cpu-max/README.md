@@ -151,3 +151,62 @@ every CPU where ID_AA64MMFR1_EL1.HCX says HCRX_EL2 exists.
 | W3 | `cortex-a72` with both (control); `max` with both | `cortex-a72` boots as before; `max` with SVE and SME on: not predicted [?], SME's own requirements are not met |
 
 `probe_max3.py` and `probe-workflow-3.yml` are kept here.
+
+## Third results and the diagnosis (2026-12-12)
+
+Run 48924959428 at `782c61b` (`main` plus the probe workflow); the
+`cortex-a72` job first failed before the probe (the runner's apt, as in
+Z3) and passed on its re-run.
+
+| Setting | Change | Demand |
+| - | - | - |
+| `cortex-a72` | pac and mops | 2 of 2 |
+| `max,pauth=off,sve=off,sme=off` | mops | 2 of 2 |
+| `max,sve=off,sme=off` | pac and mops | 2 of 2 |
+| `max,sve=off,sme=off` | pac only | 0 of 2, last line "applying system-wide alternatives", no probe line |
+| `cortex-a710` | pac | 2 of 2 |
+| `max` (SVE and SME on) | pac and mops | 2 of 2 |
+
+- **W1 holds** [F]: with MSCEn and MCE2 set, `max` without Pointer
+  Authentication boots; with both changes, `max` without SVE and SME
+  boots.
+- **W2 holds** [F]: Pointer Authentication alone leaves the boot stopped
+  where the MOPS blocker stops it; `cortex-a710`, which has Pointer
+  Authentication and no FEAT_MOPS, boots with `pac` alone.
+- **W3** [F]: `cortex-a72` boots with both changes (HCRX_EL2 is not
+  written there, its ID field is 0). `max` with SVE and SME on also boots
+  with both changes, although SME's own requirements are not met: HAVEN
+  answered the trapped SMPRI_EL1 and TPIDR2_EL0 accesses with "reads as
+  zero" and "write ignored" [F, the UART in Z1's runs], which is enough
+  for this boot, not a claim that SME works [I].
+
+### Diagnosis
+
+1. **HAVEN does not meet Linux's arm64 boot requirements for a kernel
+   entered at EL1** on CPUs with Pointer Authentication (HCR_EL2.API and
+   APK must be 1) or FEAT_MOPS (HCRX_EL2.MSCEn, and MCE2 with MOPS
+   exceptions handled) [S, booting.rst; F, HAVEN's HCR_EL2 and the absent
+   HCRX_EL2 write]. Each is enough to stop Linux's boot, and setting the
+   bits removes each stop (W1, W2) [F].
+2. **An exception HAVEN does not handle loops silently.** A synchronous
+   exception from a lower EL that `hv_handle_sync` does not handle returns
+   with ELR unchanged, so the guest retries it for ever and nothing is
+   logged [F, the code; X1's three identical ELRs]. Any future unhandled
+   trap will look like this: a guest that stops without a word.
+3. **For the board [I]:** FEAT_PAuth is part of every Armv9 core
+   (mandatory from Armv8.3 [S]), so Linux in partition A on the CIX P1
+   would stop at its first PAC instruction exactly as on `cortex-a710`,
+   unless HAVEN sets API and APK. Whether the CIX P1's cores have FEAT_MOPS
+   is not in the workspace's `data/` (no CPU feature listing there) [?].
+   This is a G3 blocker found on QEMU.
+4. The fixes are not made here (owner's condition: diagnosis first). A
+   proposal for the next record [P]: set HCR_EL2.API and APK (each CPU
+   runs one partition, so no key switching is needed today); write
+   HCRX_EL2.MSCEn and MCE2 where FEAT_HCX exists and handle EC 0x27 (MOPS)
+   exceptions by retrying them as the boot protocol's hypervisor section
+   asks; report an unhandled lower-EL exception (inject an UNDEFINED into
+   the guest or stop the partition with a line) instead of looping; meet
+   SVE and SME's requirements or hide them from guests.
+
+The probe branches `probe/cpu-max`, `probe/cpu-max-2` and `probe/cpu-max-3`
+are not merged.
