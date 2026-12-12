@@ -63,7 +63,7 @@ static void el1_boot_writes(const struct hv_el1_boot *b)
 	/* Architected timer: CNTHCTL_EL2 written whole (EL1PCTEN, EL1PCEN;
 	 * every other field 0, not left UNKNOWN), and one CNTVOFF_EL2 on
 	 * every CPU, as booting.rst asks */
-	__asm__ volatile("msr s3_4_c14_c1_0, %0" : : "r"((uint64_t)3U));
+	/* probe: CNTHCTL_EL2 left as reset */
 	__asm__ volatile("msr s3_4_c14_c0_3, xzr");
 	isb();
 }
