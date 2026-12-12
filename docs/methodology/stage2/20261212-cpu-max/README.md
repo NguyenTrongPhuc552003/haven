@@ -102,3 +102,52 @@ next question.
 | Z3 | `neoverse-n2` (re-run) | as X2: no demand, EC 0x09 [P] |
 
 `probe_max2.py` and `probe-workflow-2.yml` are kept here.
+
+## Second results, and the boot protocol (2026-12-12, before the third probe)
+
+Run 48923006875 at `5c25fe4` (Z1, Z2), and the re-run `neoverse-n2` job of
+48921976085 (Z3).
+
+- **Z1** [F]: in all four boots, CPU 0 sat at EL1 at one PC in both dumps
+  (offset 0x1e1a88 from a 2 MB boundary in every boot, so the same kernel
+  code under KASLR), CPU 1 at EL1 at another fixed PC (offset 0x1d7534) or
+  at HAVEN's EL2 code (0x80002bc4), CPU 2 (partition B) alternating between
+  its idle loop (0x60000060) and EL2, CPU 3 off.
+- **Z2** [I]: no CPU loops in HAVEN; partition A's two vCPUs are stuck in
+  Linux, at EL1, each on one instruction, right after "applying
+  system-wide alternatives".
+- **Z3** holds [F]: `neoverse-n2` as `cortex-a710`: EC 0x09 on CPU 0, no
+  demand.
+
+**The boot protocol explains both blockers [S].** Linux's arm64 boot
+requirements (`Documentation/arch/arm64/booting.rst`, read at
+docs.kernel.org on 2026-12-12) say, for a kernel entered at EL1 with EL2
+present:
+
+- with Pointer Authentication: "HCR_EL2.APK (bit 40) must be initialised
+  to 0b1" and "HCR_EL2.API (bit 41) must be initialised to 0b1"; HAVEN
+  leaves both 0 (the first blocker, X1);
+- with FEAT_MOPS: "HCRX_EL2.MSCEn (bit 11) must be initialised to 0b1",
+  and HCRX_EL2.MCE2 (bit 10) to 1 with the hypervisor handling MOPS
+  exceptions; HAVEN never writes HCRX_EL2. Linux printed "detected:
+  Memory Copy and Memory Set instructions" in every hanging `pauth=off`
+  boot, and its memory copy routines switch to those instructions when
+  the alternatives are applied, the point where the boot stops [F, the
+  logs]. With MSCEn = 0 they are UNDEFINED at EL1 [S], which fits two
+  vCPUs stuck at EL1 with no exception reaching EL2 [I];
+- with SME: CPTR_EL2.SMEN, SCTLR_EL2.EnTP2, SMCR_EL2.LEN and the
+  fine-grained traps HFGRTR_EL2.nSMPRI_EL1 and nTPIDR2_EL0 must be set;
+  the SME boots trapped exactly SMPRI_EL1 (ISS 0x380504/5) and
+  TPIDR2_EL0 (ISS 0x3af501) [F, the UART].
+
+The third probe tests the first two with scratch changes (never merged):
+`pac` sets HCR_EL2.API and APK; `mops` writes HCRX_EL2.MSCEn and MCE2 on
+every CPU where ID_AA64MMFR1_EL1.HCX says HCRX_EL2 exists.
+
+| Row | Setting and change | Expected |
+| - | - | - |
+| W1 | `max,pauth=off,sve=off,sme=off` with `mops`; `max,sve=off,sme=off` with both | Linux reaches KDAL's demand in 2 of 2 each [P] |
+| W2 | `max,sve=off,sme=off` with `pac` only; `cortex-a710` with `pac` | the first stops after "applying system-wide alternatives" with no probe line (the MOPS blocker left); `cortex-a710` (no FEAT_MOPS) reaches the demand [P] |
+| W3 | `cortex-a72` with both (control); `max` with both | `cortex-a72` boots as before; `max` with SVE and SME on: not predicted [?], SME's own requirements are not met |
+
+`probe_max3.py` and `probe-workflow-3.yml` are kept here.
