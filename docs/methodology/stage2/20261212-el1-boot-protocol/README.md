@@ -115,3 +115,27 @@ encoding checked against booting.rst, Linux's `sysreg` and Arm's XML.
 | B4a | the control at v2 | as B4, the line now naming FAR and the mode, printed before the summary line |
 | B5a | campaign at v2 | as B5 |
 | B7 | trusted code | over budget already (+140); recorded at v2 |
+
+## v2 results so far, and one campaign change to explain (before its probe)
+
+Probe run 48930165913 at `655f86b` (v2 `5520301` plus the probe workflow)
+[F]: B3a holds (eight settings, 3 of 3 boots each reach the demand, no
+"unhandled exception" line, no SME trap); B4a holds (the control: "unhandled
+exception from a guest at EL1 on CPU 0: EC 0x9, ESR 0x26000000, ELR ...,
+FAR ...; partition stopped" in 3 of 3, then "partition 1 stopped on CPUs
+0"). After the runs the quality gate asked for unsigned shift counts
+(`56cfb8b`, values and code unchanged).
+
+Campaign at `5520301`: the controls of scenarios 1 and 2 give the
+verdicts and findings of the stop-log runs case for case, with no
+disagreements [F]. In `linux3`, N3-W1 (vCPU 2's virtual-timer route left
+out) changed: M2 from finding (KDAL's demand, the hot-plug lines and the
+stop line missing) to pass, and M5 from error to pass; M6 still reports
+"CPU 3 PPI 27: missing interrupt binding"; no disagreement, since M2 and M5
+are not in `n3.json`'s expectations for it [F]. In the three earlier runs
+of this case (6cf7c93, d760376, 6479307) M2 was a finding and M5 an error
+[F]. The design did not predict this.
+
+| Row | Check | Expected |
+| - | - | - |
+| B5b | N3-W1 booted on Linux with 3 vCPUs, `probe_w1.py` (kept here), 2 boots each: `main`, v2, v2 without the CNTHCTL_EL2 write, v2 with MDCR_EL2 = 0 again | `main` stops before the demand, v2 reaches it [P, from the campaign]; which of the two timer and PMU changes makes the difference is not predicted [?] |
