@@ -123,7 +123,8 @@ void hv_arch_cpu_init(void)
 	write_sysreg(sctlr, sctlr_el2);
 
 	/* MDCR_EL2: no PMU/debug traps; let guests manage their own PMU. */
-	write_sysreg(mdcr_value(), mdcr_el2);
+	write_sysreg(0, mdcr_el2); /* probe */
+	(void)mdcr_value;
 
 	/* CPTR_EL2: TFP=0 so FP/SIMD is available to guests without trapping.
    * TZ=0 so SVE is available if present; TSM=0 with SME, else its RES1.
