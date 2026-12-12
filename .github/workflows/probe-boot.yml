@@ -1,0 +1,44 @@
+# Probe of docs/methodology/stage2/20261212-el1-boot-protocol (rows B3, B4).
+# Kept with the record; it runs from a probe branch as
+# .github/workflows/probe-boot.yml and is never merged there.
+name: probe el1 boot protocol
+
+on:
+  push:
+    branches: [probe/el1-boot-protocol]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: cpu ${{ matrix.cpu }} ${{ matrix.variant }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {cpu: cortex-a72, variant: fix}
+          - {cpu: cortex-a57, variant: fix}
+          - {cpu: cortex-a76, variant: fix}
+          - {cpu: neoverse-n1, variant: fix}
+          - {cpu: cortex-a710, variant: fix}
+          - {cpu: neoverse-n2, variant: fix}
+          - {cpu: max, variant: fix}
+          - {cpu: "max,sve=off,sme=off", variant: fix}
+          - {cpu: max, variant: control}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pinned KDAL, SDK kernel, tools and kdal.ko
+        id: lp
+        uses: ./.github/actions/linux-partition
+      - name: Three boots
+        env:
+          IMAGE: ${{ steps.lp.outputs.image }}
+        run: |
+          python3 docs/methodology/stage2/20261212-el1-boot-protocol/probe_boot.py "$PWD" "$PWD/kdal" \
+            "$IMAGE" "$PWD/kdal/kdal.ko" "build/boot" "${{ matrix.cpu }}" ${{ matrix.variant }} 3
