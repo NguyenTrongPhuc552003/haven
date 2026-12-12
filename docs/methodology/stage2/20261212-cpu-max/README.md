@@ -105,7 +105,7 @@ next question.
 
 ## Second results, and the boot protocol (2026-12-12, before the third probe)
 
-Run 48923006875 at `5c25fe4` (Z1, Z2), and the re-run `neoverse-n2` job of
+Run 48923006875 at `56d65c6` (Z1, Z2), and the re-run `neoverse-n2` job of
 48921976085 (Z3).
 
 - **Z1** [F]: in all four boots, CPU 0 sat at EL1 at one PC in both dumps
