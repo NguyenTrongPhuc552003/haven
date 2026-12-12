@@ -42,18 +42,18 @@ struct hv_el1_boot {
 };
 
 /* HCR_EL2 and HCRX_EL2 bits used by the rows */
-#define HV_HCR_APK (1ULL << 40)
-#define HV_HCR_API (1ULL << 41)
-#define HV_HCRX_MSCEN (1ULL << 11)
-#define HV_HCRX_TCR2EN (1ULL << 14)
+#define HV_HCR_APK (1ULL << 40U)
+#define HV_HCR_API (1ULL << 41U)
+#define HV_HCRX_MSCEN (1ULL << 11U)
+#define HV_HCRX_TCR2EN (1ULL << 14U)
 /* HFGRTR_EL2 / HFGWTR_EL2 negative-polarity bits (1: no trap) */
-#define HV_HFGxTR_NSMPRI_EL1 (1ULL << 54)
-#define HV_HFGxTR_NTPIDR2_EL0 (1ULL << 55)
-#define HV_HFGxTR_NPIRE0_EL1 (1ULL << 57)
-#define HV_HFGxTR_NPIR_EL1 (1ULL << 58)
+#define HV_HFGxTR_NSMPRI_EL1 (1ULL << 54U)
+#define HV_HFGxTR_NTPIDR2_EL0 (1ULL << 55U)
+#define HV_HFGxTR_NPIRE0_EL1 (1ULL << 57U)
+#define HV_HFGxTR_NPIR_EL1 (1ULL << 58U)
 /* SMCR_EL2 */
-#define HV_SMCR_EZT0 (1ULL << 30)
-#define HV_SMCR_FA64 (1ULL << 31)
+#define HV_SMCR_EZT0 (1ULL << 30U)
+#define HV_SMCR_FA64 (1ULL << 31U)
 #define HV_SVE_SME_LEN_MAX 0xFULL /* LEN [3:0]; CPUs clamp to what they have */
 
 /* ID register fields the rows read (bit position of a 4-bit field) */

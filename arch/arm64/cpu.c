@@ -77,11 +77,11 @@ static uint64_t mdcr_value(void)
 	uint64_t pmuver;
 
 	__asm__ volatile("mrs %0, id_aa64dfr0_el1" : "=r"(dfr0));
-	pmuver = (dfr0 >> 8) & 0xFU;
+	pmuver = (dfr0 >> 8U) & 0xFU;
 	if (pmuver == 0U || pmuver == 0xFU)
 		return 0U; /* no PMUv3 (0xF: IMPLEMENTATION DEFINED PMU) */
 	__asm__ volatile("mrs %0, pmcr_el0" : "=r"(pmcr));
-	return (pmcr >> 11) & 0x1FU; /* PMCR_EL0.N into MDCR_EL2.HPMN [4:0] */
+	return (pmcr >> 11U) & 0x1FU; /* PMCR_EL0.N into MDCR_EL2.HPMN [4:0] */
 }
 
 void hv_arch_cpu_init(void)
@@ -118,8 +118,8 @@ void hv_arch_cpu_init(void)
 	sctlr = read_sysreg(sctlr_el2);
 	sctlr |= SCTLR_EL2_I | SCTLR_EL2_C | SCTLR_EL2_RES1;
 	sctlr &= ~(SCTLR_EL2_A | SCTLR_EL2_SA | SCTLR_EL2_WXN);
-	sctlr &= ~((UINT64_C(1) << 31) | (UINT64_C(1) << 30) |
-		   (UINT64_C(1) << 27) | (UINT64_C(1) << 13));
+	sctlr &= ~((UINT64_C(1) << 31U) | (UINT64_C(1) << 30U) |
+		   (UINT64_C(1) << 27U) | (UINT64_C(1) << 13U));
 	write_sysreg(sctlr, sctlr_el2);
 
 	/* MDCR_EL2: no PMU/debug traps; let guests manage their own PMU. */

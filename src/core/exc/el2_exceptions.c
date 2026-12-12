@@ -390,7 +390,7 @@ static void __attribute__((noreturn)) unhandled_from_el1(hv_u64 esr, hv_u64 far)
 		hv_printk("HAVEN: unhandled exception from a guest at EL%u on "
 			  "CPU %u: EC 0x%x%s, ESR 0x%lx, ELR 0x%lx, FAR 0x%lx; "
 			  "partition stopped\n",
-			  (unsigned)((spsr >> 2) & 3U), (unsigned)cpu,
+			  (unsigned)((spsr >> 2U) & 3U), (unsigned)cpu,
 			  (unsigned)ec, ec == 0x27U ? " (MOPS)" : "",
 			  (unsigned long)esr, (unsigned long)elr,
 			  (unsigned long)far);
