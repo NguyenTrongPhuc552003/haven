@@ -153,3 +153,42 @@ probe script is kept with its fix for the MDCR variant.
 | Row | Check | Expected |
 | - | - | - |
 | B5c | the campaign's own `linux3` run of N3-W1, three times (`n3w1x3.json`, kept here), on `main` and on v2, and on v2 without the CNTHCTL_EL2 write and with MDCR_EL2 = 0 | `main`: M2 finding and M5 error, as in the three earlier runs; v2: M2 and M5 pass; the two variants: not predicted [?] |
+
+## Results at v2 (`e1db934`)
+
+| Row | Result |
+| - | - |
+| B1a | holds: host tests pass on Ubuntu and Windows, `test_boot_protocol` included [F] |
+| B2a | holds: ARM64 build and QEMU boots, partition B under TF-A, quality gate pass [F] |
+| B3a | holds (probe run 48930165913, above) [F] |
+| B4a | holds (same run, above) [F] |
+| B5a | holds for the 99 cases (run 48930170569: 99 of 99 verdicts as the stop-log run, 0 disagreements; two cases' finding lines differ only in build-progress lines, since the build now has one source file more) and for both control sets [F]; `linux3`: N3-W1 as below |
+| B5c | does not hold for v2 (runs 48934070028, 48934071959, 48934073622, 48934075589): `main`, v2 and both variants give M2 finding and M5 error in 3 of 3 each, 0 disagreements [F] |
+| B6 | the Linux job passes [F]; the R1 demo bundle and the try bundle were not run here, since both workflows publish a package or a draft release; they run with R1's freeze check |
+| B7 | over budget: +216 and −24 code lines in `arch/`, `src/`, `include/`, `cmake/` (comments and blank lines left out), against +60 to +140; the extra lines are the review's should-fixes (CNTVOFF, CNTHCTL, MDCR HPMN, SCTLR, the stop helpers) and the ID-register reads |
+
+### N3-W1 follows timing, not v2
+
+Counting every `linux3` run of N3-W1 so far: on builds without v2, M2 was
+a finding and M5 an error in 6 of 6 runs (6cf7c93, d760376, 6479307, and
+B5c's three on `main`); on v2, in 3 of 4 (B5c's three, plus the one pass
+in run 48930168758) [F]. One of v2's own B5c runs printed "HOTPLUG-OFF
+ok" before stopping, which none of `main`'s did [F]. The case leaves out
+vCPU 2's virtual-timer route, so whether KDAL's hot-plug test gets through
+depends on when that vCPU next needs its timer: the kind of race in
+`20261205-w32-timer`, where rates moved with any code change [I]. One pass
+in four is not a measured rate change, and the two variants carry no
+information beyond that [I]. The pass in the full campaign is therefore not
+evidence that v2 fixes or changes the case; no conclusion about CNTHCTL_EL2
+or MDCR_EL2 is drawn. A 25-run comparison per build would settle a rate
+change, if one ever matters for the thesis.
+
+### What v2 does not cover
+
+From the review: MTE2, GCS, LS64, BRBE (and BRBCR_EL2), PMUv3p9, SPE_FDS,
+the FGT2 registers and GICv5 have booting.rst rows HAVEN neither sets nor
+hides; QEMU's `max` boots Linux without them [F], a real core reporting
+them may not. Firmware must set SCR_EL3.HXEn and FGTEn before HAVEN writes
+HCRX_EL2 or the fine-grained trap registers [S, Arm ARM]. Which rows the
+CIX P1's cores need is checked against the board's own ID registers when
+it arrives (`G3` board readiness).
