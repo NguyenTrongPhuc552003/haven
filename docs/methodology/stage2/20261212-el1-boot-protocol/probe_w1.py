@@ -44,7 +44,7 @@ def make_build(variant, repo):
             s = s.replace(CNTHCTL, "\t/* probe: CNTHCTL_EL2 left as reset */\n")
         if variant == "no-mdcr":
             assert s.count(MDCR) == 1
-            s = s.replace(MDCR, "\twrite_sysreg(0, mdcr_el2); /* probe */\n")
+            s = s.replace(MDCR, "\twrite_sysreg(0, mdcr_el2); /* probe */\n\t(void)mdcr_value;\n")
         open(cpu, "w").write(s)
         with open(log, "w") as fh:
             subprocess.run(f"cmake --preset arm64-qemu -B {out} -DHAVEN_BOOT_PROFILE=qemu-psci "

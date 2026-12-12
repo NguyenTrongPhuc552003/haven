@@ -1,0 +1,48 @@
+{
+ "schema": "haven-campaign-cases/1",
+ "source": "docs/methodology/stage2/20261212-el1-boot-protocol/: N3-W1 of n3.json 3 times (row B5c)",
+ "grant": "docs/methodology/stage2/20261128-readback-n3/grant-n3.json",
+ "expect": {
+  "N3-W1-r1": {
+   "M1": "finding",
+   "M3": "pass",
+   "M4": "n/a",
+   "M6": "finding"
+  },
+  "N3-W1-r2": {
+   "M1": "finding",
+   "M3": "pass",
+   "M4": "n/a",
+   "M6": "finding"
+  },
+  "N3-W1-r3": {
+   "M1": "finding",
+   "M3": "pass",
+   "M4": "n/a",
+   "M6": "finding"
+  }
+ },
+ "cases": [
+  {
+   "case": "N3-W1-r1",
+   "class": "GIC-PPI",
+   "source": "written",
+   "patch": "tools/campaign/cases/n3/W1.patch",
+   "m6": "CPU 3 PPI 27 missing binding"
+  },
+  {
+   "case": "N3-W1-r2",
+   "class": "GIC-PPI",
+   "source": "written",
+   "patch": "tools/campaign/cases/n3/W1.patch",
+   "m6": "CPU 3 PPI 27 missing binding"
+  },
+  {
+   "case": "N3-W1-r3",
+   "class": "GIC-PPI",
+   "source": "written",
+   "patch": "tools/campaign/cases/n3/W1.patch",
+   "m6": "CPU 3 PPI 27 missing binding"
+  }
+ ]
+}

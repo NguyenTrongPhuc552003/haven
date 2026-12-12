@@ -139,3 +139,17 @@ of this case (6cf7c93, d760376, 6479307) M2 was a finding and M5 an error
 | Row | Check | Expected |
 | - | - | - |
 | B5b | N3-W1 booted on Linux with 3 vCPUs, `probe_w1.py` (kept here), 2 boots each: `main`, v2, v2 without the CNTHCTL_EL2 write, v2 with MDCR_EL2 = 0 again | `main` stops before the demand, v2 reaches it [P, from the campaign]; which of the two timer and PMU changes makes the difference is not predicted [?] |
+
+### B5b's probe did not reproduce the case (run 48933021571)
+
+`main`, v2 and v2 without the CNTHCTL_EL2 write all reached the demand in
+2 of 2 free boots of N3-W1 [F]; the MDCR variant did not build
+(`mdcr_value` then unused, `-Werror`) [F]. The free boot does not run
+KDAL's hot-plug test, which the campaign's `linux3` scenario runs and
+whose lines are among N3-W1's missing ones [F], so B5b's probe was the
+wrong harness: it shows only that N3-W1 does not stop a plain boot. The
+probe script is kept with its fix for the MDCR variant.
+
+| Row | Check | Expected |
+| - | - | - |
+| B5c | the campaign's own `linux3` run of N3-W1, three times (`n3w1x3.json`, kept here), on `main` and on v2, and on v2 without the CNTHCTL_EL2 write and with MDCR_EL2 = 0 | `main`: M2 finding and M5 error, as in the three earlier runs; v2: M2 and M5 pass; the two variants: not predicted [?] |
