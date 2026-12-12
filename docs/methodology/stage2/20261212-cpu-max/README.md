@@ -67,3 +67,38 @@ shows instead.
 - The probe prints only exceptions that reach the end of
   `hv_handle_sync`; a loop elsewhere (for example in an emulated register
   read) would show no probe line.
+
+## First results, and a second question (2026-12-12, before the second probe)
+
+Run 48921976085 at `a38c611` (`main` plus the probe workflow), Ubuntu's
+QEMU 8.2.2; the `neoverse-n2` job failed before the probe (the runner's
+apt could not reach a package mirror, 403) and is re-run.
+
+| Setting | Demand | Probe lines |
+| - | - | - |
+| `cortex-a72`, `cortex-a76`, `neoverse-n1` | 2 of 2 each | none |
+| `max`, `max,sve=off,sme=off`, `cortex-a710` | 0 of 2 each | CPU 0, EC 0x09, ESR 0x26000000, the same ELR three times, after Linux's timer lines |
+| `max,pauth=off`, `max,pauth=off,sve=off,sme=off` | 0 of 2 each | none |
+
+- **X1 holds** [F]: the first unhandled exception is a trapped Pointer
+  Authentication instruction (EC 0x09), on CPU 0, repeating at one ELR, on
+  every setting that has Pointer Authentication (`max` with or without
+  SVE and SME, and `cortex-a710`). H's first half is confirmed.
+- **X2 holds only in part** [F]: `cortex-a72`, `cortex-a76`, `neoverse-n1`
+  boot, and every setting with Pointer Authentication hangs, as
+  predicted; but `max,pauth=off` does not boot either. With Pointer
+  Authentication off, Linux gets further: its last line is
+  "alternatives: applying system-wide alternatives", with and without SVE
+  and SME, and no unhandled exception reaches the probe.
+
+So there is a second blocker after the Pointer Authentication one, which
+the probe cannot see [F]. Where each vCPU is when the boot stops is the
+next question.
+
+| Row | Check | Expected |
+| - | - | - |
+| Z1 | `max,pauth=off` and `max,pauth=off,sve=off,sme=off`, two boots each, QEMU's monitor `info registers -a` at 30 s and 32 s | each CPU's PC and exception level recorded; not predicted [?] |
+| Z2 | reading Z1 | a CPU at EL2 whose PC stays in one HAVEN function means a loop in HAVEN; CPUs at EL1 with changing PCs and the UART stopped mean Linux waits for something (an interrupt or another CPU) [I, how the rows are read] |
+| Z3 | `neoverse-n2` (re-run) | as X2: no demand, EC 0x09 [P] |
+
+`probe_max2.py` and `probe-workflow-2.yml` are kept here.
