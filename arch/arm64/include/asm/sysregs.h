@@ -35,12 +35,12 @@
  * ----------------------------------------------------------------------- */
 
 /* HCR_EL2 - Hypervisor Configuration Register */
-#define HCR_VM (UINT64_C(1) << 0) /* Enable stage-2 translation */
+#define HCR_VM (UINT64_C(1) << 0U) /* Enable stage-2 translation */
 #define HCR_SWIO (UINT64_C(1) << 1) /* Set/Way Invalidation Override */
 #define HCR_PTW (UINT64_C(1) << 2) /* Protected Table Walk */
-#define HCR_FMO (UINT64_C(1) << 3) /* FIQ routing to EL2 */
-#define HCR_IMO (UINT64_C(1) << 4) /* IRQ routing to EL2 */
-#define HCR_AMO (UINT64_C(1) << 5) /* SError routing to EL2 */
+#define HCR_FMO (UINT64_C(1) << 3U) /* FIQ routing to EL2 */
+#define HCR_IMO (UINT64_C(1) << 4U) /* IRQ routing to EL2 */
+#define HCR_AMO (UINT64_C(1) << 5U) /* SError routing to EL2 */
 #define HCR_VF (UINT64_C(1) << 6) /* Virtual FIQ */
 #define HCR_VI (UINT64_C(1) << 7) /* Virtual IRQ */
 #define HCR_VSE (UINT64_C(1) << 8) /* Virtual SError */
@@ -52,7 +52,7 @@
 #define HCR_TWE (UINT64_C(1) << 14) /* Trap WFE */
 #define HCR_TID0 (UINT64_C(1) << 15) /* Trap ID group 0 */
 #define HCR_TID3 (UINT64_C(1) << 18) /* Trap ID group 3 */
-#define HCR_TSC (UINT64_C(1) << 19) /* Trap SMC */
+#define HCR_TSC (UINT64_C(1) << 19U) /* Trap SMC */
 #define HCR_TIDCP (UINT64_C(1) << 20) /* Trap IMPLEMENTATION DEFINED */
 #define HCR_TACR (UINT64_C(1) << 21) /* Trap Auxiliary Control Registers */
 #define HCR_TSW (UINT64_C(1) << 22) /* Trap Set/Way cache ops */
@@ -64,7 +64,7 @@
 #define HCR_TDZ (UINT64_C(1) << 28) /* Trap DC ZVA */
 #define HCR_HCD (UINT64_C(1) << 29) /* Hypervisor Call Disable */
 #define HCR_TRVM (UINT64_C(1) << 30) /* Trap reads of VM controls */
-#define HCR_RW (UINT64_C(1) << 31) /* Register Width: 1 = EL1 is AArch64 */
+#define HCR_RW (UINT64_C(1) << 31U) /* Register Width: 1 = EL1 is AArch64 */
 #define HCR_CD (UINT64_C(1) << 32) /* Cache Disable */
 #define HCR_ID (UINT64_C(1) << 33) /* I-Cache Disable */
 #define HCR_E2H (UINT64_C(1) << 34) /* EL2 Host (VHE) */
@@ -154,7 +154,10 @@
 /* CPTR_EL2 - Architectural Feature Trap Register EL2 */
 #define CPTR_EL2_TFP (UINT64_C(1) << 10) /* Trap FP/SIMD at EL1/EL0 */
 #define CPTR_EL2_TZ (UINT64_C(1) << 8) /* Trap SVE */
-#define CPTR_EL2_RES1 ((UINT64_C(1) << 13) | (UINT64_C(0xff) << 0))
+#define CPTR_EL2_TSM (UINT64_C(1) << 12U) /* Trap SME; RES1 without SME */
+/* E2H = 0 format: bits 13, 9 and 7:0 RES1 (Arm XML, CPTR_EL2) */
+#define CPTR_EL2_RES1 \
+	((UINT64_C(1) << 13U) | (UINT64_C(1) << 9U) | (UINT64_C(0xff) << 0U))
 
 /* HSTR_EL2 - Hypervisor System Trap Register */
 #define HSTR_EL2_T15 (UINT64_C(1) << 15) /* Trap CP15 */

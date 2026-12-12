@@ -72,3 +72,123 @@ LLVM's assembler [F, both read on 2026-12-12].
 | B5 | campaign: scenario 1's controls and 99 cases, scenario 2's controls, `linux3` | no disagreements; any verdict change listed with its cause [P: none, all run on `cortex-a72`] |
 | B6 | the Linux job, the R1 demo bundle run, the try bundle test | as before |
 | B7 | trusted code | +60 to +140 code lines |
+
+## Deviation and first results, before v2
+
+1. **The first build did not link** (CI on #282 at `bfa567e`): the
+   struct assignment that clears `hv_el1_boot` became a `memset` call,
+   which HAVEN's freestanding link lacks; the host build hid it [F]. Fixed
+   at `f23aa2c` by clearing field by field.
+
+Probe run 48928983277 at `38b6340` (`f23aa2c` plus the probe workflow), 3
+boots per setting [F]:
+
+| Setting | Demand | "unhandled exception" | Summary line | SME traps |
+| - | - | - | - | - |
+| `cortex-a72`, `cortex-a57`, `cortex-a76`, `neoverse-n1`, `cortex-a710`, `neoverse-n2`, `max`, `max,sve=off,sme=off` | 3 of 3 each | none | "partition 1 stopped on CPUs 0 1; did not stop: none" | 0 |
+| `max`, control (API and APK left 0) | 0 of 3 | "unhandled exception from EL1 on CPU 0: EC 0x9, ESR 0x26000000, ELR ...; partition stopped" in 3 of 3 | "partition 1 stopped on CPUs 0; did not stop: none" | 0 |
+
+B3 and B4 hold at `f23aa2c`. The campaign at `f23aa2c` is running.
+
+## Independent review (2026-12-12, at `f23aa2c`)
+
+A read-only review agent: no blocker; every bit position, ID field and
+encoding checked against booting.rst, Linux's `sysreg` and Arm's XML.
+
+| # | Finding | Severity | Done in v2 |
+| - | - | - | - |
+| 1 | CNTVOFF_EL2 never written; booting.rst: "CNTVOFF must be programmed with a consistent value on all CPUs"; UNKNOWN at reset | should-fix | written 0 on every CPU |
+| 2 | CNTHCTL_EL2 read-modify-written keeps UNKNOWN fields (ECV and others on Armv9.2) | should-fix | written whole: EL1PCTEN and EL1PCEN, the rest 0 (as Linux's own nVHE EL2 setup) |
+| 3 | The stop on MOPS exceptions: a guest moving its own threads between its vCPUs (on a big.LITTLE SoC with different MOPS options) raises them, and Linux handles EL1 MOPS exceptions itself (`el1_mops`, `entry-common.c`) when MCE2 = 0 | should-fix | MCE2 left 0 so Linux handles them; MSCEn = 1. A deviation from booting.rst's MCE2 = 1, which asks the hypervisor to handle them; HAVEN never moves a vCPU, so it raises none of its own [I] |
+| 4 | Field-by-field clearing misses fields added later | should-fix | a size assertion beside the field-by-field clearing, so a new field stops the build until it is cleared (changed from the shim first planned: a shim's own loop could be turned back into a `memset` call by GCC) |
+| 5 | CPTR_EL2 bit 9 is RES1 (E2H = 0) but written 0; bit 12 (TSM) is RES1 when SME is absent | should-fix | RES1 includes bit 9; TSM = 1 when the CPU has no SME |
+| 6 | FGT n-bits not set are RES0 without their feature; BRBE's rows (and BRBCR_EL2) and FGT2's registers are left out | note | recorded as limits |
+| 7 | Hardening: SCTLR_EL2's EnIA, EnIB, EnDA, EnDB stay UNKNOWN; with API = 1 a guest can change the keys HAVEN's own signed returns would use, if the compiler emits PAC instructions | note | the four bits cleared; `-mbranch-protection=none` set for HAVEN's code |
+| 8 | Print the cause before the stop lines; add FAR and the mode, since the exception can come from EL0 | note | done ("from a guest at EL0/EL1") |
+| 9 | Code quality: compute HCR_EL2 once, named field constants, the PSCI stop path's own park loop, more tests (PAuth only through ISAR2, SME without FA64, S1PIE alone); MDCR_EL2 = 0 sets HPMN = 0, CONSTRAINED UNPREDICTABLE without FEAT_HPMN0 | note | HCR once; named fields; PSCI path uses `park_stopped`; the three tests; MDCR_EL2.HPMN = PMCR_EL0.N where PMUv3 exists |
+
+| Row | Check | Expected (v2) |
+| - | - | - |
+| B1a | host tests | pass with the added cases |
+| B2a | ARM64 build, boots, quality gate | pass |
+| B3a | B3's eight settings at v2 | as B3 |
+| B4a | the control at v2 | as B4, the line now naming FAR and the mode, printed before the summary line |
+| B5a | campaign at v2 | as B5 |
+| B7 | trusted code | over budget already (+140); recorded at v2 |
+
+## v2 results so far, and one campaign change to explain (before its probe)
+
+Probe run 48930165913 at `655f86b` (v2 `5520301` plus the probe workflow)
+[F]: B3a holds (eight settings, 3 of 3 boots each reach the demand, no
+"unhandled exception" line, no SME trap); B4a holds (the control: "unhandled
+exception from a guest at EL1 on CPU 0: EC 0x9, ESR 0x26000000, ELR ...,
+FAR ...; partition stopped" in 3 of 3, then "partition 1 stopped on CPUs
+0"). After the runs the quality gate asked for unsigned shift counts
+(`56cfb8b`, values and code unchanged).
+
+Campaign at `5520301`: the controls of scenarios 1 and 2 give the
+verdicts and findings of the stop-log runs case for case, with no
+disagreements [F]. In `linux3`, N3-W1 (vCPU 2's virtual-timer route left
+out) changed: M2 from finding (KDAL's demand, the hot-plug lines and the
+stop line missing) to pass, and M5 from error to pass; M6 still reports
+"CPU 3 PPI 27: missing interrupt binding"; no disagreement, since M2 and M5
+are not in `n3.json`'s expectations for it [F]. In the three earlier runs
+of this case (6cf7c93, d760376, 6479307) M2 was a finding and M5 an error
+[F]. The design did not predict this.
+
+| Row | Check | Expected |
+| - | - | - |
+| B5b | N3-W1 booted on Linux with 3 vCPUs, `probe_w1.py` (kept here), 2 boots each: `main`, v2, v2 without the CNTHCTL_EL2 write, v2 with MDCR_EL2 = 0 again | `main` stops before the demand, v2 reaches it [P, from the campaign]; which of the two timer and PMU changes makes the difference is not predicted [?] |
+
+### B5b's probe did not reproduce the case (run 48933021571)
+
+`main`, v2 and v2 without the CNTHCTL_EL2 write all reached the demand in
+2 of 2 free boots of N3-W1 [F]; the MDCR variant did not build
+(`mdcr_value` then unused, `-Werror`) [F]. The free boot does not run
+KDAL's hot-plug test, which the campaign's `linux3` scenario runs and
+whose lines are among N3-W1's missing ones [F], so B5b's probe was the
+wrong harness: it shows only that N3-W1 does not stop a plain boot. The
+probe script is kept with its fix for the MDCR variant.
+
+| Row | Check | Expected |
+| - | - | - |
+| B5c | the campaign's own `linux3` run of N3-W1, three times (`n3w1x3.json`, kept here), on `main` and on v2, and on v2 without the CNTHCTL_EL2 write and with MDCR_EL2 = 0 | `main`: M2 finding and M5 error, as in the three earlier runs; v2: M2 and M5 pass; the two variants: not predicted [?] |
+
+## Results at v2 (`e1db934`)
+
+| Row | Result |
+| - | - |
+| B1a | holds: host tests pass on Ubuntu and Windows, `test_boot_protocol` included [F] |
+| B2a | holds: ARM64 build and QEMU boots, partition B under TF-A, quality gate pass [F] |
+| B3a | holds (probe run 48930165913, above) [F] |
+| B4a | holds (same run, above) [F] |
+| B5a | holds for the 99 cases (run 48930170569: 99 of 99 verdicts as the stop-log run, 0 disagreements; two cases' finding lines differ only in build-progress lines, since the build now has one source file more) and for both control sets [F]; `linux3`: N3-W1 as below |
+| B5c | does not hold for v2 (runs 48934070028, 48934071959, 48934073622, 48934075589): `main`, v2 and both variants give M2 finding and M5 error in 3 of 3 each, 0 disagreements [F] |
+| B6 | the Linux job passes [F]; the R1 demo bundle and the try bundle were not run here, since both workflows publish a package or a draft release; they run with R1's freeze check |
+| B7 | over budget: +216 and −24 code lines in `arch/`, `src/`, `include/`, `cmake/` (comments and blank lines left out), against +60 to +140; the extra lines are the review's should-fixes (CNTVOFF, CNTHCTL, MDCR HPMN, SCTLR, the stop helpers) and the ID-register reads |
+
+### N3-W1 follows timing, not v2
+
+Counting every `linux3` run of N3-W1 so far: on builds without v2, M2 was
+a finding and M5 an error in 6 of 6 runs (6cf7c93, d760376, 6479307, and
+B5c's three on `main`); on v2, in 3 of 4 (B5c's three, plus the one pass
+in run 48930168758) [F]. One of v2's own B5c runs printed "HOTPLUG-OFF
+ok" before stopping, which none of `main`'s did [F]. The case leaves out
+vCPU 2's virtual-timer route, so whether KDAL's hot-plug test gets through
+depends on when that vCPU next needs its timer: the kind of race in
+`20261205-w32-timer`, where rates moved with any code change [I]. One pass
+in four is not a measured rate change, and the two variants carry no
+information beyond that [I]. The pass in the full campaign is therefore not
+evidence that v2 fixes or changes the case; no conclusion about CNTHCTL_EL2
+or MDCR_EL2 is drawn. A 25-run comparison per build would settle a rate
+change, if one ever matters for the thesis.
+
+### What v2 does not cover
+
+From the review: MTE2, GCS, LS64, BRBE (and BRBCR_EL2), PMUv3p9, SPE_FDS,
+the FGT2 registers and GICv5 have booting.rst rows HAVEN neither sets nor
+hides; QEMU's `max` boots Linux without them [F], a real core reporting
+them may not. Firmware must set SCR_EL3.HXEn and FGTEn before HAVEN writes
+HCRX_EL2 or the fine-grained trap registers [S, Arm ARM]. Which rows the
+CIX P1's cores need is checked against the board's own ID registers when
+it arrives (`G3` board readiness).

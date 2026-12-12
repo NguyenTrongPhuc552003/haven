@@ -1,0 +1,37 @@
+# Probe of docs/methodology/stage2/20261212-el1-boot-protocol (row B5b).
+# Kept with the record; it runs from a probe branch as
+# .github/workflows/probe-w1.yml and is never merged there.
+name: probe n3-w1
+
+on:
+  push:
+    branches: [probe/el1-n3-w1]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: n3-w1 ${{ matrix.variant }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [main, fix, no-cnthctl, no-mdcr]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Pinned KDAL, SDK kernel, tools and kdal.ko
+        id: lp
+        uses: ./.github/actions/linux-partition
+      - name: Two boots of N3-W1
+        env:
+          IMAGE: ${{ steps.lp.outputs.image }}
+        run: |
+          python3 docs/methodology/stage2/20261212-el1-boot-protocol/probe_w1.py "$PWD" "$PWD/kdal" \
+            "$IMAGE" "$PWD/kdal/kdal.ko" "build/w1" ${{ matrix.variant }} 2

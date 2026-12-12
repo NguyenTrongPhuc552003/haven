@@ -351,6 +351,53 @@ extern void hv_partition_stop_others(hv_u32 cpu);
 extern void hv_partition_vcpu_off(hv_u32 cpu) __attribute__((weak));
 extern void hv_spin_lock(volatile uint32_t *lock);
 extern void hv_spin_unlock(volatile uint32_t *lock);
+
+/* A stop from EL1 that never returns to the guest: the partition's other
+ * CPUs stop, this CPU's interrupt report is printed (as on the PSCI stop
+ * path, 20261206-stop-log); the caller prints its own line, then
+ * park_stopped() parks this CPU at EL2 with exceptions still masked.
+ * Other partitions are not affected. */
+static void stop_partition_from_el1(hv_u32 cpu)
+{
+	hv_partition_stop_others(cpu);
+	if (hv_arch_irq_report != NULL)
+		hv_arch_irq_report(cpu);
+}
+
+static void __attribute__((noreturn)) park_stopped(void)
+{
+	cpu_state(HV_CPU_STATE_STOPPED);
+	for (;;) {
+		__asm__ volatile("wfe");
+	}
+}
+
+/* A synchronous exception from a guest that nothing here handles: before
+ * 20261212-el1-boot-protocol it returned to the same instruction and the
+ * guest looped silently; now the partition stops with a line. A MOPS
+ * exception (EC 0x27) is named; with HCRX_EL2.MCE2 = 0 the guest's own
+ * ones go to the guest, so one here would be unexpected. */
+static void __attribute__((noreturn)) unhandled_from_el1(hv_u64 esr, hv_u64 far)
+{
+	hv_u32 cpu = hv_arch_cpu_id();
+	hv_u32 ec = (hv_u32)((esr >> ESR_EC_SHIFT) & ESR_EC_MASK);
+	hv_u64 elr, spsr;
+
+	__asm__ volatile("mrs %0, elr_el2" : "=r"(elr));
+	__asm__ volatile("mrs %0, spsr_el2" : "=r"(spsr));
+	/* the cause first: the stop lines can take up to 100 ms per peer */
+	if (hv_printk)
+		hv_printk("HAVEN: unhandled exception from a guest at EL%u on "
+			  "CPU %u: EC 0x%x%s, ESR 0x%lx, ELR 0x%lx, FAR 0x%lx; "
+			  "partition stopped\n",
+			  (unsigned)((spsr >> 2U) & 3U), (unsigned)cpu,
+			  (unsigned)ec, ec == 0x27U ? " (MOPS)" : "",
+			  (unsigned long)esr, (unsigned long)elr,
+			  (unsigned long)far);
+	stop_partition_from_el1(cpu);
+	park_stopped();
+}
+
 static volatile uint32_t psci_vcpus_lock;
 
 static void hv_handle_psci_call(hv_u32 ec, hv_u64 sp)
@@ -423,12 +470,10 @@ static void hv_handle_psci_call(hv_u32 ec, hv_u64 sp)
 	if (action != HV_PSCI_RESUME) {
 		/* A partition on several CPUs stops the others first; each
 		 * logs its own report before this CPU logs its own. */
-		hv_partition_stop_others(cpu);
 		/* Stop the partition: park this CPU at EL2 with exceptions
 		 * masked, as for a stage-2 instruction abort. A restart for
 		 * SYSTEM_RESET is not implemented yet. */
-		if (hv_arch_irq_report != NULL)
-			hv_arch_irq_report(hv_arch_cpu_id());
+		stop_partition_from_el1(cpu);
 		if (hv_printk && hv_denied_count(hv_arch_cpu_id()) != 0U)
 			hv_printk("HAVEN: %lu denied stage-2 accesses on CPU "
 				  "%u\n",
@@ -441,10 +486,7 @@ static void hv_handle_psci_call(hv_u32 ec, hv_u64 sp)
 				  action == HV_PSCI_STOP_RESET ?
 					  "SYSTEM_RESET" :
 					  "OFF");
-		cpu_state(HV_CPU_STATE_STOPPED);
-		for (;;) {
-			__asm__ volatile("wfe");
-		}
+		park_stopped();
 	}
 
 	frame[0] = ret;
@@ -524,20 +566,13 @@ void hv_handle_sync(hv_u64 esr, hv_u64 far, hv_u64 sp)
 				 * CPUs stop, then this CPU parks at EL2 with
 				 * exceptions still masked. Other partitions are not
 				 * affected. */
-				hv_partition_stop_others(hv_arch_cpu_id());
-				/* the interrupt report, as on the PSCI stop path
-				 * (20261206-stop-log) */
-				if (hv_arch_irq_report != NULL)
-					hv_arch_irq_report(hv_arch_cpu_id());
+				stop_partition_from_el1(hv_arch_cpu_id());
 				if (hv_printk)
 					hv_printk(
 						"HAVEN: partition stopped after "
 						"stage-2 instruction abort; "
 						"CPU parked\n");
-				cpu_state(HV_CPU_STATE_STOPPED);
-				for (;;) {
-					__asm__ volatile("wfe");
-				}
+				park_stopped();
 			}
 
 			/* Denied access with a decodable syndrome: a load reads
@@ -567,6 +602,8 @@ void hv_handle_sync(hv_u64 esr, hv_u64 far, hv_u64 sp)
 			}
 			return;
 		}
+		if (global_handlers[HV_EXC_SYNC] == NULL)
+			unhandled_from_el1(esr, far);
 	}
 #endif
 
