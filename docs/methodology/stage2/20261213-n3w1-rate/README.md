@@ -37,3 +37,22 @@ N3-W1, and the campaign's single pass stays a timing sample.
 | X2 | M2 and M5 pass, before | 0 to 3 of 25 [P, from 0 of 6] |
 | X3 | M2 and M5 pass, after | 0 to 6 of 25 [P, from 1 of 4] |
 | X4 | Fisher exact test, X2 against X3 | p >= 0.05: no measurable change [P] |
+
+## Results (runs 49075628081 before, 49075629521 after)
+
+| Row | Result |
+| - | - |
+| X1 | holds: 0 disagreements on each build; M1 finding, M3 pass, M4 n/a, M6 finding in 25 of 25 per build [F] |
+| X2 | holds: before, M2 and M5 pass in 0 of 25; 2 of the 25 printed "HOTPLUG-OFF ok" and then missed the rest [F] |
+| X3 | holds: after, M2 and M5 pass in 2 of 25; none of the other 23 printed "HOTPLUG-OFF ok" [F] |
+| X4 | holds: Fisher exact test, 0 of 25 against 2 of 25, p = 0.49 [F] |
+
+The EL1 boot protocol change does not measurably move N3-W1: the case
+reaches KDAL's demand rarely on both builds, and the passes and the
+partial hot-plug runs fall on either side [F]. Pooling every run so far
+(0 of 31 before, 3 of 29 after) gives p = 0.11; the pooling was not fixed
+before the runs, so it is reported only as an inference that a larger
+sample would still be needed to show a difference [I]. The single pass in
+the full campaign stays a timing sample, as the earlier record concluded.
+For scoring, M2 and M5 of N3-W1 are timing-dependent and should not be
+compared between builds; its M1, M3, M4 and M6 verdicts are stable.
