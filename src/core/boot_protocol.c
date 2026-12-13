@@ -51,7 +51,7 @@ void hv_el1_boot_regs(const struct hv_id_regs *id, struct hv_el1_boot *out)
 
 	/* Pointer authentication: HCR_EL2.APK and API */
 	if (pauth != 0U)
-		out->hcr_set |= HV_HCR_APK | HV_HCR_API;
+		(void)0; /* probe: API and APK left 0 */
 
 	/* FEAT_HCX: HCRX_EL2 is written (its reset value is UNKNOWN), with
 	 * MOPS's MSCEn and TCR2's TCR2En where present. MCE2 stays 0: MOPS
