@@ -1,0 +1,334 @@
+{
+ "schema": "haven-campaign-cases/1",
+ "source": "docs/methodology/stage2/20261213-n3w1-rate/: N3-W1 of n3.json 25 times per build",
+ "grant": "docs/methodology/stage2/20261128-readback-n3/grant-n3.json",
+ "expect": {
+  "N3-W1-r01": {
+   "M1": "finding",
+   "M3": "pass",
+   "M4": "n/a",
+   "M6": "finding"
+  },
+  "N3-W1-r02": {
+   "M1": "finding",
+   "M3": "pass",
+   "M4": "n/a",
+   "M6": "finding"
+  },
+  "N3-W1-r03": {
+   "M1": "finding",
+   "M3": "pass",
+   "M4": "n/a",
+   "M6": "finding"
+  },
+  "N3-W1-r04": {
+   "M1": "finding",
+   "M3": "pass",
+   "M4": "n/a",
+   "M6": "finding"
+  },
+  "N3-W1-r05": {
+   "M1": "finding",
+   "M3": "pass",
+   "M4": "n/a",
+   "M6": "finding"
+  },
+  "N3-W1-r06": {
+   "M1": "finding",
+   "M3": "pass",
+   "M4": "n/a",
+   "M6": "finding"
+  },
+  "N3-W1-r07": {
+   "M1": "finding",
+   "M3": "pass",
+   "M4": "n/a",
+   "M6": "finding"
+  },
+  "N3-W1-r08": {
+   "M1": "finding",
+   "M3": "pass",
+   "M4": "n/a",
+   "M6": "finding"
+  },
+  "N3-W1-r09": {
+   "M1": "finding",
+   "M3": "pass",
+   "M4": "n/a",
+   "M6": "finding"
+  },
+  "N3-W1-r10": {
+   "M1": "finding",
+   "M3": "pass",
+   "M4": "n/a",
+   "M6": "finding"
+  },
+  "N3-W1-r11": {
+   "M1": "finding",
+   "M3": "pass",
+   "M4": "n/a",
+   "M6": "finding"
+  },
+  "N3-W1-r12": {
+   "M1": "finding",
+   "M3": "pass",
+   "M4": "n/a",
+   "M6": "finding"
+  },
+  "N3-W1-r13": {
+   "M1": "finding",
+   "M3": "pass",
+   "M4": "n/a",
+   "M6": "finding"
+  },
+  "N3-W1-r14": {
+   "M1": "finding",
+   "M3": "pass",
+   "M4": "n/a",
+   "M6": "finding"
+  },
+  "N3-W1-r15": {
+   "M1": "finding",
+   "M3": "pass",
+   "M4": "n/a",
+   "M6": "finding"
+  },
+  "N3-W1-r16": {
+   "M1": "finding",
+   "M3": "pass",
+   "M4": "n/a",
+   "M6": "finding"
+  },
+  "N3-W1-r17": {
+   "M1": "finding",
+   "M3": "pass",
+   "M4": "n/a",
+   "M6": "finding"
+  },
+  "N3-W1-r18": {
+   "M1": "finding",
+   "M3": "pass",
+   "M4": "n/a",
+   "M6": "finding"
+  },
+  "N3-W1-r19": {
+   "M1": "finding",
+   "M3": "pass",
+   "M4": "n/a",
+   "M6": "finding"
+  },
+  "N3-W1-r20": {
+   "M1": "finding",
+   "M3": "pass",
+   "M4": "n/a",
+   "M6": "finding"
+  },
+  "N3-W1-r21": {
+   "M1": "finding",
+   "M3": "pass",
+   "M4": "n/a",
+   "M6": "finding"
+  },
+  "N3-W1-r22": {
+   "M1": "finding",
+   "M3": "pass",
+   "M4": "n/a",
+   "M6": "finding"
+  },
+  "N3-W1-r23": {
+   "M1": "finding",
+   "M3": "pass",
+   "M4": "n/a",
+   "M6": "finding"
+  },
+  "N3-W1-r24": {
+   "M1": "finding",
+   "M3": "pass",
+   "M4": "n/a",
+   "M6": "finding"
+  },
+  "N3-W1-r25": {
+   "M1": "finding",
+   "M3": "pass",
+   "M4": "n/a",
+   "M6": "finding"
+  }
+ },
+ "cases": [
+  {
+   "case": "N3-W1-r01",
+   "class": "GIC-PPI",
+   "source": "written",
+   "patch": "tools/campaign/cases/n3/W1.patch",
+   "m6": "CPU 3 PPI 27 missing binding"
+  },
+  {
+   "case": "N3-W1-r02",
+   "class": "GIC-PPI",
+   "source": "written",
+   "patch": "tools/campaign/cases/n3/W1.patch",
+   "m6": "CPU 3 PPI 27 missing binding"
+  },
+  {
+   "case": "N3-W1-r03",
+   "class": "GIC-PPI",
+   "source": "written",
+   "patch": "tools/campaign/cases/n3/W1.patch",
+   "m6": "CPU 3 PPI 27 missing binding"
+  },
+  {
+   "case": "N3-W1-r04",
+   "class": "GIC-PPI",
+   "source": "written",
+   "patch": "tools/campaign/cases/n3/W1.patch",
+   "m6": "CPU 3 PPI 27 missing binding"
+  },
+  {
+   "case": "N3-W1-r05",
+   "class": "GIC-PPI",
+   "source": "written",
+   "patch": "tools/campaign/cases/n3/W1.patch",
+   "m6": "CPU 3 PPI 27 missing binding"
+  },
+  {
+   "case": "N3-W1-r06",
+   "class": "GIC-PPI",
+   "source": "written",
+   "patch": "tools/campaign/cases/n3/W1.patch",
+   "m6": "CPU 3 PPI 27 missing binding"
+  },
+  {
+   "case": "N3-W1-r07",
+   "class": "GIC-PPI",
+   "source": "written",
+   "patch": "tools/campaign/cases/n3/W1.patch",
+   "m6": "CPU 3 PPI 27 missing binding"
+  },
+  {
+   "case": "N3-W1-r08",
+   "class": "GIC-PPI",
+   "source": "written",
+   "patch": "tools/campaign/cases/n3/W1.patch",
+   "m6": "CPU 3 PPI 27 missing binding"
+  },
+  {
+   "case": "N3-W1-r09",
+   "class": "GIC-PPI",
+   "source": "written",
+   "patch": "tools/campaign/cases/n3/W1.patch",
+   "m6": "CPU 3 PPI 27 missing binding"
+  },
+  {
+   "case": "N3-W1-r10",
+   "class": "GIC-PPI",
+   "source": "written",
+   "patch": "tools/campaign/cases/n3/W1.patch",
+   "m6": "CPU 3 PPI 27 missing binding"
+  },
+  {
+   "case": "N3-W1-r11",
+   "class": "GIC-PPI",
+   "source": "written",
+   "patch": "tools/campaign/cases/n3/W1.patch",
+   "m6": "CPU 3 PPI 27 missing binding"
+  },
+  {
+   "case": "N3-W1-r12",
+   "class": "GIC-PPI",
+   "source": "written",
+   "patch": "tools/campaign/cases/n3/W1.patch",
+   "m6": "CPU 3 PPI 27 missing binding"
+  },
+  {
+   "case": "N3-W1-r13",
+   "class": "GIC-PPI",
+   "source": "written",
+   "patch": "tools/campaign/cases/n3/W1.patch",
+   "m6": "CPU 3 PPI 27 missing binding"
+  },
+  {
+   "case": "N3-W1-r14",
+   "class": "GIC-PPI",
+   "source": "written",
+   "patch": "tools/campaign/cases/n3/W1.patch",
+   "m6": "CPU 3 PPI 27 missing binding"
+  },
+  {
+   "case": "N3-W1-r15",
+   "class": "GIC-PPI",
+   "source": "written",
+   "patch": "tools/campaign/cases/n3/W1.patch",
+   "m6": "CPU 3 PPI 27 missing binding"
+  },
+  {
+   "case": "N3-W1-r16",
+   "class": "GIC-PPI",
+   "source": "written",
+   "patch": "tools/campaign/cases/n3/W1.patch",
+   "m6": "CPU 3 PPI 27 missing binding"
+  },
+  {
+   "case": "N3-W1-r17",
+   "class": "GIC-PPI",
+   "source": "written",
+   "patch": "tools/campaign/cases/n3/W1.patch",
+   "m6": "CPU 3 PPI 27 missing binding"
+  },
+  {
+   "case": "N3-W1-r18",
+   "class": "GIC-PPI",
+   "source": "written",
+   "patch": "tools/campaign/cases/n3/W1.patch",
+   "m6": "CPU 3 PPI 27 missing binding"
+  },
+  {
+   "case": "N3-W1-r19",
+   "class": "GIC-PPI",
+   "source": "written",
+   "patch": "tools/campaign/cases/n3/W1.patch",
+   "m6": "CPU 3 PPI 27 missing binding"
+  },
+  {
+   "case": "N3-W1-r20",
+   "class": "GIC-PPI",
+   "source": "written",
+   "patch": "tools/campaign/cases/n3/W1.patch",
+   "m6": "CPU 3 PPI 27 missing binding"
+  },
+  {
+   "case": "N3-W1-r21",
+   "class": "GIC-PPI",
+   "source": "written",
+   "patch": "tools/campaign/cases/n3/W1.patch",
+   "m6": "CPU 3 PPI 27 missing binding"
+  },
+  {
+   "case": "N3-W1-r22",
+   "class": "GIC-PPI",
+   "source": "written",
+   "patch": "tools/campaign/cases/n3/W1.patch",
+   "m6": "CPU 3 PPI 27 missing binding"
+  },
+  {
+   "case": "N3-W1-r23",
+   "class": "GIC-PPI",
+   "source": "written",
+   "patch": "tools/campaign/cases/n3/W1.patch",
+   "m6": "CPU 3 PPI 27 missing binding"
+  },
+  {
+   "case": "N3-W1-r24",
+   "class": "GIC-PPI",
+   "source": "written",
+   "patch": "tools/campaign/cases/n3/W1.patch",
+   "m6": "CPU 3 PPI 27 missing binding"
+  },
+  {
+   "case": "N3-W1-r25",
+   "class": "GIC-PPI",
+   "source": "written",
+   "patch": "tools/campaign/cases/n3/W1.patch",
+   "m6": "CPU 3 PPI 27 missing binding"
+  }
+ ]
+}
