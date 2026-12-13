@@ -34,3 +34,12 @@ core, but it is the widest coverage QEMU offers of the rows in
 | C2 | negative control: a probe branch with the Pointer Authentication row removed from `src/core/boot_protocol.c` | the job fails at the `max` check with "found: HAVEN: unhandled exception" for N = 2; the `cortex-a72` steps still pass (no Pointer Authentication there) |
 | C3 | the job's time | grows by less than 2 minutes (a `max` boot took 5 to 6 s in `20261212-el1-boot-protocol`, plus two HAVEN builds) |
 | C4 | trusted code | unchanged: only CI, a record script and a check script change |
+
+## Results
+
+| Row | Result |
+| - | - |
+| C1 | holds: on #284 the job passed; on `max`, N = 2 (5 markers) and N = 3 (6 markers) OK; the `cortex-a72` runs as before [F] |
+| C2 | holds: on the control (#285, closed unmerged) the `cortex-a72` checks passed and the `max` check failed for N = 2 with "found: HAVEN: unhandled exception", the four Linux markers missing [F] |
+| C3 | holds: the `max` step took 12 s; the job 1 min 39 s against 1 min 31 s on `main` before [F]. In the control the step took 4 min, since the free boot waits out its 120 s limit when the partition stops without a PSCI stop line [F]; the job's 30-minute limit leaves room |
+| C4 | holds: no file under `arch/`, `src/`, `include/` changed [F] |
