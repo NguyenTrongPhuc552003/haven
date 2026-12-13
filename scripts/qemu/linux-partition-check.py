@@ -7,7 +7,8 @@ OUT is run_n.py's output directory (OUT/N2/uart.log, OUT/N3/uart.log).
 For each run: Linux brought up N CPUs, KDAL printed its demand
 (KDAL-DEMAND-END), HAVEN started every vCPU on its CPU, the partition
 stopped by PSCI OFF and partition B started; and no interrupt went
-undelivered, no EL2 fatal error, no CPU failed to come online.
+undelivered, no EL2 fatal error, no CPU failed to come online, no
+exception from a guest went unhandled.
 Exits 1 on the first run that misses a marker
 (docs/methodology/stage2/20261112-e4-ci-linux).
 """
@@ -17,7 +18,8 @@ import sys
 # qemu-virt pinning (src/platform/qemu-virt/memory.h): vCPU 1 on CPU 1,
 # vCPU 2 on CPU 3 (CPU 2 is partition B's)
 VCPU_CPU = {1: 1, 2: 3}
-FORBIDDEN = ("not delivered", "EL2 FATAL", "failed to come online")
+FORBIDDEN = ("not delivered", "EL2 FATAL", "failed to come online",
+             "HAVEN: unhandled exception")
 
 
 def markers(n):

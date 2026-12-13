@@ -230,6 +230,16 @@ jobs:
           grep -h "DMA grant" build/linux-runs/N*/uart.log || true
       - name: Check the UART logs
         run: python3 scripts/qemu/linux-partition-check.py build/linux-runs
+      # Linux's EL1 boot requirements on QEMU's widest CPU model
+      # (docs/methodology/stage2/20261213-ci-cpu-max).
+      - name: Boot Linux in partition A on -cpu max (2 and 3 vCPUs)
+        env:
+          IMAGE: ${{ steps.lp.outputs.image }}
+        run: |
+          python3 docs/methodology/stage2/20261112-multi-vcpu-n/run_n.py "$PWD" "$PWD/kdal" \
+            "$IMAGE" "$PWD/kdal/kdal.ko" build/linux-max max
+      - name: Check the UART logs (-cpu max)
+        run: python3 scripts/qemu/linux-partition-check.py build/linux-max
       # Linux on 2 vCPUs beside partition B on 2 vCPUs
       # (docs/methodology/stage2/20261128-partition-b-vcpus, row P3).
       - name: Linux in partition A (2 vCPUs), partition B with 2 vCPUs
@@ -240,7 +250,7 @@ jobs:
             "$IMAGE" "$PWD/kdal/kdal.ko" build/linux-b2
       - name: Show the UART logs on failure
         if: failure()
-        run: for f in build/linux-runs/N*/uart.log build/linux-b2/N*/uart.log; do [ -f "$f" ] || continue; echo "== $f"; tail -60 "$f"; done
+        run: for f in build/linux-runs/N*/uart.log build/linux-max/N*/uart.log build/linux-b2/N*/uart.log; do [ -f "$f" ] || continue; echo "== $f"; tail -60 "$f"; done
 
   ci-ok:
     name: ci ok

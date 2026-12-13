@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Rows M8 and M9 of README.md: Linux in partition A with N = 2 and N = 3
 vCPUs on qemu-virt (qemu-psci, -smp 4), the free boot of SMP1's F1.
-Usage: run_n.py HAVEN_REPO KDAL_SRC IMAGE KDAL_KO OUT
+Usage: run_n.py HAVEN_REPO KDAL_SRC IMAGE KDAL_KO OUT [CPU]
+CPU: QEMU CPU model, default cortex-a72 (../20261213-ci-cpu-max).
 Reuses ../20261108-multi-vcpu/run_smp1.py (its case set's tree, initramfs,
 QEMU command and stop condition); the tree gets N cpu nodes and N
 redistributor frames, HAVEN is built from the repository's HEAD with
@@ -74,6 +75,9 @@ def boot(b, image, dtb, cpio, uart):
 
 def main():
     repo, ksrc, image, ko, out = (os.path.abspath(x) for x in sys.argv[1:6])
+    if len(sys.argv) > 6 and sys.argv[6] != "cortex-a72":
+        cpu, orig = sys.argv[6], smp1.free_boot_cmd
+        smp1.free_boot_cmd = lambda *a: [cpu if x == "cortex-a72" else x for x in orig(*a)]
     os.makedirs(out, exist_ok=True)
     work = tempfile.mkdtemp(prefix="smpn-")
     cpio = initramfs(ksrc, ko, work)
