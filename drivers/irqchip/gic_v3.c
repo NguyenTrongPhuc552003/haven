@@ -111,19 +111,38 @@ static void gicd_init(void)
  * GICR Redistributor initialization (per CPU)
  * ----------------------------------------------------------------------- */
 
+/* A redistributor that does not wake within this time is left alone
+ * (20261217-el2-core-fixes C4): the boot CPU wakes every CPU's
+ * redistributor, also those of cores still off under the firmware. */
+#define GICR_WAKE_LIMIT_US 100000U
+#define GICR_WAKE_STEP_US 10U
+
 static void gicr_cpu_init(uint32_t cpu)
 {
+	extern void hv_arch_delay_us(uint64_t us);
+	extern void hv_printk(const char *fmt, ...);
 	uintptr_t base = gicr_cpu_base(cpu);
 	uint32_t waker;
+	uint32_t waited = 0U;
 
 	/* Wake the redistributor: clear ProcessorSleep */
 	waker = gic_read32(base, GICR_WAKER);
 	waker &= ~GICR_WAKER_PROCESSOR_SLEEP;
 	gic_write32(base, GICR_WAKER, waker);
 
-	/* Wait for ChildrenAsleep to clear */
-	while (gic_read32(base, GICR_WAKER) & GICR_WAKER_CHILDREN_ASLEEP)
-		__asm__ volatile("yield");
+	/* Wait for ChildrenAsleep to clear, for a bounded time */
+	while (gic_read32(base, GICR_WAKER) & GICR_WAKER_CHILDREN_ASLEEP) {
+		if (waited >= GICR_WAKE_LIMIT_US) {
+			hv_printk("HAVEN: redistributor of CPU %u did not wake "
+				  "within %u ms; its SGIs and PPIs are not set "
+				  "up\n",
+				  (unsigned)cpu,
+				  (unsigned)(GICR_WAKE_LIMIT_US / 1000U));
+			return;
+		}
+		hv_arch_delay_us(GICR_WAKE_STEP_US);
+		waited += GICR_WAKE_STEP_US;
+	}
 
 	/* All SGIs/PPIs → Group 1 NS */
 	gic_write32(base, GICR_IGROUPR0, 0xffffffff);
