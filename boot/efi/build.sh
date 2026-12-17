@@ -28,7 +28,10 @@ CFLAGS=(-std=gnu11 -Os -Wall -Wextra -Werror -ffreestanding -fno-builtin
 	-mgeneral-regs-only -mstrict-align -I"$SRC")
 case "${PLATFORM:-qemu-virt}" in
 	qemu-virt) CFLAGS+=(-I"$ROOT/src/platform/qemu-virt") ;;
-	cix-p1) CFLAGS+=(-I"$ROOT/src/platform/cix-p1" -DHAVEN_PLATFORM_CIX_P1) ;;
+	cix-p1) CFLAGS+=(-I"$ROOT/src/platform/cix-p1" -DHAVEN_PLATFORM_CIX_P1)
+		# FIRST_LIGHT=yes: the loader's console after ExitBootServices on
+		# UART2, as HAVEN's first-light build (20261217-board-kit K2)
+		[ "${FIRST_LIGHT:-no}" = yes ] && CFLAGS+=(-DHAVEN_CIX_FIRST_LIGHT) ;;
 	*) echo "build.sh: unknown PLATFORM ${PLATFORM}" >&2; exit 1 ;;
 esac
 
@@ -63,10 +66,15 @@ cc -c "$SRC/boot.c" -o "$OUT/boot.o"
 # never reach a board (20261217-tooling-fixes T2)
 variants=("" seed-mmu seed-e2h)
 [ "${SEEDS:-yes}" = no ] && variants=("")
+if [ "${FIRST_LIGHT:-no}" = yes ]; then
+	[ "${PLATFORM:-qemu-virt}" = cix-p1 ] || { echo "build.sh: FIRST_LIGHT=yes is for PLATFORM=cix-p1" >&2; exit 1; }
+	variants=(first-light)
+fi
 for v in "${variants[@]}"; do
 	def=()
 	[ "$v" = seed-mmu ] && def=(-DSEED_MMU)
 	[ "$v" = seed-e2h ] && def=(-DSEED_E2H)
+	# first-light: CFLAGS already carry the define; only the name differs
 	cc ${def[@]+"${def[@]}"} -c "$SRC/handoff.S" -o "$OUT/handoff${v:+-$v}.o"
 	link "haven-boot${v:+-$v}" "$OUT/boot.o" "$OUT/handoff${v:+-$v}.o" "$OUT/sha256.o" "$OUT/efi_lib.o"
 done

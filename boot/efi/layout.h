@@ -37,7 +37,7 @@ struct boot_range {
 		 EFI_LOADER_DATA, "initramfs.cpio"},                        \
 		{"part-b", PART_B_PA_BASE, PART_B_SIZE, EFI_LOADER_DATA,    \
 		 "guest_b.bin"}
-#define BOOT_UART CIX_UART3_BASE
+#define BOOT_UART CIX_HAVEN_CONSOLE_BASE
 #else /* qemu-virt */
 #define BOOT_RANGES                                                           \
 	{"haven", HAVEN_LOAD_PA, HAVEN_SIZE, EFI_LOADER_CODE, ""},            \

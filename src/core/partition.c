@@ -75,6 +75,7 @@ static const struct hv_mem_region part_a_regions[] = {
 		.size = PART_A_SIZE,
 		.attrs = HV_MEM_RWX, /* Normal WB, read/write/execute */
 	},
+#ifdef PART_A_UART_BASE /* none in cix-p1's first-light build */
 	/* Partition A's PL011 MMIO - identity-mapped so the guest can print.
 	 * The device is owned by partition A; partition B has no UART mapping,
 	 * so a B→UART access would fault at stage-2. */
@@ -84,6 +85,7 @@ static const struct hv_mem_region part_a_regions[] = {
 		.size = 0x1000UL, /* 4 KB MMIO page */
 		.attrs = HV_MEM_DEVICE_RW, /* Device nGnRE, never executable */
 	},
+#endif
 #ifdef PART_A_RO_IPA_BASE
 	/* Read-only Normal memory, never executable. Partition A does not
 	 * touch it; it lets read-back (A1) see write-permission drift. */
@@ -380,9 +382,11 @@ _Static_assert(HAVEN_PART_A_DTB_IPA >= PART_A_IPA_BASE &&
 #endif
 
 static const struct hv_irq_route part_a_irqs[] = {
+#ifdef PART_A_UART_INTID
 	{.irq_id = PART_A_UART_INTID,
 	 .owner_partition_id = PARTITION_A_ID,
 	 .target_cpu = 0U},
+#endif
 #ifdef HAVEN_PART_A_DTB_IPA
 	/* Linux guest: its architected timer is the EL1 virtual timer on
 	 * CPU 0 (partition B owns the same PPI on CPU 2). */
@@ -1140,8 +1144,12 @@ void partitions_launch(void)
 			hv_panic("partition A IRQ assignment failed");
 	}
 #endif
+#ifdef PART_A_UART_INTID
 	hv_printk("HAVEN: partition A IRQs assigned (SPI " HV_STR(
 		PART_A_UART_INTID) " -> CPU 0)\n");
+#else
+	hv_printk("HAVEN: partition A IRQs assigned (no UART)\n");
+#endif
 #if defined(HAVEN_PART_A_DTB_IPA) && defined(HAVEN_ARCH_ARM64)
 	part_a_vgic_setup();
 #endif

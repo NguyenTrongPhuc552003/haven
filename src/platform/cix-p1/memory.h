@@ -23,6 +23,15 @@
 #define CIX_UART3_BASE 0x040E0000UL
 /* SPI 299; HAVEN prints polled and never enables it */
 #define CIX_UART3_INTID 331U
+/* HAVEN's console: UART3, or UART2 in the first-light build
+ * (HAVEN_CIX_FIRST_LIGHT, 20261217-board-kit K2): UART2 is on the J135
+ * debug header, UART3's pins may need another firmware. Partition A then
+ * has no UART, so only HAVEN writes UART2. */
+#ifdef HAVEN_CIX_FIRST_LIGHT
+#define CIX_HAVEN_CONSOLE_BASE CIX_UART2_BASE
+#else
+#define CIX_HAVEN_CONSOLE_BASE CIX_UART3_BASE
+#endif
 
 /* PL011 reference clock: dsc PL011UartClkInHz = 100000000 for post-silicon
  * boards, which PL011UartClockLib.c returns for every PL011 outside FPGA
@@ -73,8 +82,10 @@
 #define PART_A_IPA_BASE CIX_PART_A_RAM_BASE
 #define PART_A_PA_BASE CIX_PART_A_RAM_BASE
 #define PART_A_SIZE CIX_PART_A_RAM_SIZE
+#ifndef HAVEN_CIX_FIRST_LIGHT /* first light: UART2 is HAVEN's console */
 #define PART_A_UART_BASE CIX_UART2_BASE
 #define PART_A_UART_INTID 330 /* CIX_UART2_INTID, a plain decimal */
+#endif
 #define PART_A_VGICD_IPA CIX_PART_A_VGICD_IPA
 #define PART_A_VGICR_IPA CIX_PART_A_VGICR_IPA
 /* Partition A's vCPUs: up to 8, vCPU i on logical CPU i (owner, D3), so

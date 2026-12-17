@@ -41,7 +41,7 @@ const uint32_t hv_el2_region_count =
 
 static void cix_uart_putchar(char c)
 {
-	uart_putchar(CIX_UART3_BASE, c);
+	uart_putchar(CIX_HAVEN_CONSOLE_BASE, c);
 }
 
 static uint64_t cix_gic_dist_base(void)
@@ -96,5 +96,5 @@ void platform_init(void)
 	/* UART3 at 115200 8N1 from the 100 MHz reference (memory.h,
 	 * ASSUMPTION for UART3). Its pins come from the vendor's "40pin"
 	 * BIOS variant: HAVEN has no pinmux code. */
-	uart_init(CIX_UART3_BASE, CIX_UART_BAUD, CIX_UART_CLK_HZ);
+	uart_init(CIX_HAVEN_CONSOLE_BASE, CIX_UART_BAUD, CIX_UART_CLK_HZ);
 }
