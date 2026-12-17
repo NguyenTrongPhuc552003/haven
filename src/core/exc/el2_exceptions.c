@@ -431,8 +431,13 @@ static void hv_handle_psci_call(hv_u32 ec, hv_u64 sp)
 				 HV_PSCI_INTERNAL_FAILURE;
 
 		if (v != NULL) {
+			/* Only while still ON_PENDING: the new vCPU runs
+			 * before the start returns and may already have
+			 * switched itself off (20261217-el2-core-fixes C1). */
 			hv_spin_lock(&psci_vcpus_lock);
-			v->state[index] = rc == 0 ? HV_VCPU_ON : HV_VCPU_OFF;
+			if (v->state[index] == HV_VCPU_ON_PENDING)
+				v->state[index] =
+					rc == 0 ? HV_VCPU_ON : HV_VCPU_OFF;
 			hv_spin_unlock(&psci_vcpus_lock);
 		}
 		ret = (hv_u64)(int64_t)rc;
@@ -639,6 +644,13 @@ void hv_handle_fiq(hv_u64 esr, hv_u64 far, hv_u64 sp)
 		global_handlers[HV_EXC_FIQ](&current_exc_context);
 }
 
+#ifdef HAVEN_ARCH_ARM64
+/* SErrors printed per CPU before they are only counted (C3) */
+#define SERROR_PRINT_MAX 4U
+#define SERROR_CPUS 16U
+static hv_u32 serror_printed[SERROR_CPUS];
+#endif
+
 void hv_handle_serror(hv_u64 esr, hv_u64 far, hv_u64 sp)
 {
 	current_exc_context.esr = esr;
@@ -646,8 +658,27 @@ void hv_handle_serror(hv_u64 esr, hv_u64 far, hv_u64 sp)
 	current_exc_context.sp = sp;
 	exception_counts[HV_EXC_SERROR]++;
 
-	if (global_handlers[HV_EXC_SERROR])
+	if (global_handlers[HV_EXC_SERROR]) {
 		global_handlers[HV_EXC_SERROR](&current_exc_context);
+		return;
+	}
+#ifdef HAVEN_ARCH_ARM64
+	/* Not silent (20261217-el2-core-fixes C3): an SError is evidence,
+	 * HAVEN's own MMIO aborts included, which surface at the first ERET
+	 * because PSTATE.A stays masked at EL2. */
+	hv_u32 cpu = hv_arch_cpu_id();
+	hv_u64 elr;
+
+	if (cpu < SERROR_CPUS && serror_printed[cpu] < SERROR_PRINT_MAX &&
+	    hv_printk) {
+		serror_printed[cpu]++;
+		__asm__ volatile("mrs %0, elr_el2" : "=r"(elr));
+		hv_printk("HAVEN: SError on CPU %u: ESR 0x%lx, ELR 0x%lx "
+			  "(counted; first %u per CPU printed)\n",
+			  (unsigned)cpu, (unsigned long)esr,
+			  (unsigned long)elr, (unsigned)SERROR_PRINT_MAX);
+	}
+#endif
 }
 
 /* Called for unrecoverable EL2 faults (e.g., synchronous abort at EL2).
