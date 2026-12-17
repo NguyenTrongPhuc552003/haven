@@ -23,7 +23,10 @@ records are read (one per vCPU, on CPUs 2 to 1 + N) and each is checked.
 
 Writes <build-dir>/evidence/partition-b-<cpu>-uart.log and
 partition-b-<cpu>-status.json (vCPU 0; partition-b-<cpu>-vcpu<i>-status.json
-for the others); exits 0 only when every check passes.
+for the others); exits 0 only when every check passes, 1 when one fails,
+2 when the check cannot judge: files or tools missing, QMP failed, or QEMU
+exited by itself with a non-zero status before the checks passed (HT-05,
+docs/methodology/stage2/20261217-qemu-failure-scoring).
 Needs qemu-system-aarch64 and an aarch64 nm on PATH.
 """
 
@@ -145,7 +148,11 @@ def main():
         print("partition-b-check: needs qemu-system-aarch64, and an aarch64 nm or prebuilt .nm lists")
         return 2
 
-    status_pa = symbol(nm, os.path.join(build, "guest_b.elf"), "guest_b_status") - PART_B_IPA_BASE + PART_B_PA_BASE
+    try:
+        status_pa = symbol(nm, os.path.join(build, "guest_b.elf"), "guest_b_status") - PART_B_IPA_BASE + PART_B_PA_BASE
+    except SystemExit as e:
+        print(e)
+        return 2
     try:  # Haven's per-CPU budget statistics (arch/arm64/budget_hw.c), if built in
         budget_pa = symbol(nm, os.path.join(build, "haven.elf"), "hv_cpu_budget")
     except SystemExit:
@@ -173,9 +180,11 @@ def main():
     statuses = [dict.fromkeys(FIELDS, 0) for _ in range(nb)]
     budgets = {}
     log = ""
+    qmp_error = None
+    exited = None  # QEMU's status when it stopped by itself
     try:
         t0 = time.time()
-        while not os.path.exists(sock) and time.time() - t0 < 10:
+        while not os.path.exists(sock) and time.time() - t0 < 10 and q.poll() is None:
             time.sleep(0.05)
         m = QMP(sock)
         while time.time() - t0 < limit and q.poll() is None:
@@ -193,7 +202,10 @@ def main():
                 budgets[c] = {"budget_ticks": lo(8), "max_late_ticks": lo(32),
                               "active": m.read32(base + 40), "throttles": m.read32(base + 44),
                               "missed": m.read32(base + 48)}
+    except (OSError, ValueError) as e:  # refused or closed socket, bad reply
+        qmp_error = f"{type(e).__name__}: {e}"
     finally:
+        exited = q.poll()
         q.kill()
         q.wait()
         if os.path.exists(sock):
@@ -222,6 +234,12 @@ def main():
     for name, ok in checks:
         print(("ok      " if ok else "MISSING ") + name)
     ok = all(c for _, c in checks)
+    if not ok and (qmp_error or exited):
+        why = f"QMP failed ({qmp_error})" if qmp_error else ""
+        if exited:
+            why += ("; " if why else "") + f"QEMU exited with status {exited}"
+        print(f"partition-b-check: {why}: cannot judge ({cpu})")
+        return 2
     print(f"partition-b-check: {'PASS' if ok else 'FAIL'} ({cpu})")
     return 0 if ok else 1
 
