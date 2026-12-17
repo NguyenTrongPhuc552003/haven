@@ -96,9 +96,8 @@ check_artifact "Ch5" "tests/benchmarks/bench_isolation_latency.c" "hot-path late
 # -----------------------------------------------------------------------
 # Chapter 6: Implementation (Platform)
 # -----------------------------------------------------------------------
-check_artifact "Ch6" "configs/arm64/qemu-virt.yaml"          "QEMU virtual platform config"
-check_artifact "Ch6" "configs/arm64/imx95-devkit.yaml"       "i.MX95 board config"
-check_artifact "Ch6" "configs/arm64/imx8qm-mek.yaml"         "secondary platform config"
+check_artifact "Ch6" "src/platform/cix-p1/memory.h"          "CIX P1 board memory map"
+check_artifact "Ch6" "configs/cix-p1/grant-cixp1-v2.json"    "CIX P1 board grant"
 check_artifact "Ch6" "src/core/exc/el2_exceptions.c"         "EL2 exception handling"
 check_artifact "Ch6" "docs/porting/IMX95_HARDWARE_SETUP.md"  "i.MX95 hardware setup runbook"
 check_artifact "Ch6" "docs/porting/IMX95_VALIDATION_RUNBOOK.md" "i.MX95 validation runbook"

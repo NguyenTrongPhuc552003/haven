@@ -3,20 +3,22 @@
 **Project:** Haven - Static Partition Hypervisor for AMP  
 **Applies to:** All releases from v0.6.0 onwards  
 **Audience:** Maintainers with push access to `main`  
-**Last updated:** 2025-01
+**Last updated:** 2026-12-17
 
 ---
 
 ## Overview
 
 This document describes the end-to-end process for preparing, validating, and
-tagging a Haven release. The release script (`scripts/release.sh`) automates
-most steps, but the maintainer must perform several manual checks before running it.
+tagging a Haven release. CI builds every release artefact on request
+(section 4); the owner publishes. The local release script
+(`scripts/release.sh`) was retired on 2026-12-17: it wrote PASS for checks
+that had not run, and CI did not use it.
 
 A Haven release progresses through four stages:
 
 ```
-1. Pre-release checklist  -->  2. Automated release script  -->  3. PR merge  -->  4. Post-release
+1. Pre-release checklist  -->  2. CI builds a draft  -->  3. PR merge  -->  4. Post-release
 ```
 
 ---
@@ -34,7 +36,7 @@ A Haven release progresses through four stages:
 
 ## 2. Pre-Release Checklist
 
-Complete this checklist manually before running `scripts/release.sh`.
+Complete this checklist before requesting the CI build (section 4).
 
 ### 2.1 Code quality
 
@@ -113,43 +115,27 @@ Add a new section above the previous latest release:
 
 ```bash
 git add VERSION CMakeLists.txt CHANGELOG.md
-git commit --no-verify -m "chore(release): bump version to 0.7.0"
+git commit -m "chore: bump the version to 0.7.0"
 ```
 
 ---
 
-## 4. Running the Release Script
+## 4. Building the Release in CI
 
-```bash
-./scripts/release.sh [--tag] [--no-smoke] [--dry-run] [--dirty]
-```
+Release artefacts are built by CI from a pushed commit, never on a
+workstation, so what is published is what CI tested:
 
-For a full release with tag:
-```bash
-./scripts/release.sh --tag
-```
+- `.github/workflows/try-release.yml` (on request, input `tag`): builds the
+  try bundle, checks that its image is the checkout's and that nothing
+  private is in it, and creates a **draft** pre-release; jobs on Linux and
+  macOS run the bundle from the draft and write their results into it.
+- `.github/workflows/board-kit.yml` (on request from `main`, input
+  `publish`): builds the board kit, checks `SHA256SUMS` and tries it in
+  QEMU's UEFI Shell, and pushes it as a **private** GHCR package.
 
-The script performs:
-0. Em-dash cleanup (`scripts/dev/fix-emdash.sh`)
-0b. Working tree cleanliness check (skip with `--dirty`)
-1. Version consistency check (`VERSION` file vs existing git tags)
-2. CI preflight gate (`scripts/ci/ci-preflight.sh`)
-3. Benchmark regression check against `tests/benchmarks/latency-baseline.json`
-4. QEMU smoke test (skip with `--no-smoke` or if `qemu-system-aarch64` not available)
-5. Evidence pack written to `build/releases/<version>/` (skip artefacts with `--dry-run`)
-6. Optional git tag (requires `--tag`)
-
-If any step fails, the script exits non-zero. **Do not force-continue** past failures -
-diagnose and fix before re-running.
-
-### Release script flags
-
-| Flag         | Effect                                                                           |
-| ------------ | -------------------------------------------------------------------------------- |
-| `--tag`      | Create and push a git tag after successful validation                            |
-| `--no-smoke` | Skip the QEMU smoke test (for headless CI runners or missing cross-compiler)     |
-| `--dry-run`  | Run all checks but do not write artefacts or create a tag                        |
-| `--dirty`    | Allow uncommitted changes (development use only - never for production releases) |
+Neither workflow publishes a release or makes a package public: the owner
+reviews the draft and publishes it. If a job fails, fix the cause and
+request a new build; do not publish a draft whose jobs did not all pass.
 
 ---
 
@@ -158,7 +144,7 @@ diagnose and fix before re-running.
 All releases must be tagged with a signed or lightweight tag:
 
 ```bash
-# Lightweight tag (default via release script)
+# Lightweight tag
 git tag v0.7.0
 
 # Signed tag (recommended for major releases)
@@ -181,21 +167,10 @@ After the release tag is pushed:
 
 ```
 [ ] Create a GitHub release from the tag with the CHANGELOG.md entry as body
-[ ] Attach the build/releases/<version>/ evidence archive to the release
+[ ] Check that the draft's assets are the ones CI built (its SHA256SUMS)
 [ ] Update docs/roadmap/MILESTONES.md: set milestone as ✅ with release tag
 [ ] Update the website (haven-docs repository) with the new version if applicable
 [ ] Announce on project channel / thesis supervisor (if milestone release)
-```
-
-### Evidence archive attachment
-
-```bash
-# The evidence archive is created by the release script at:
-ls build/releases/<version>/
-
-# Zip, then attach it to the GitHub release in the web interface:
-cd build/releases
-zip -r haven-<version>-evidence.zip <version>/
 ```
 
 ---

@@ -4,7 +4,7 @@
 
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![Version](https://img.shields.io/badge/version-0.6.2-green.svg)](VERSION)
-[![Platform](https://img.shields.io/badge/platform-ARM64%20AArch64-lightgrey.svg)](configs/arm64/)
+[![Platform](https://img.shields.io/badge/platform-ARM64%20AArch64-lightgrey.svg)](src/platform/)
 
 > Master's thesis artifact, Computer Engineering (UIT). Defense planned
 > around mid-2028.
