@@ -87,3 +87,16 @@ the loader's printed SHA-256 lines with `KIT.json`.
 | K4 | `board-kit.yml` on the pull request | builds every piece, `SHA256SUMS` verifies, `KIT.json` lists every file with its size and SHA-256, layout check passes; no upload |
 | K5 | `verify-kit.py` on the probe log of CI's UEFI probe run (QEMU) and on a hand-made log | QEMU: CurrentEL 2 and E2H 0 found, the cix-p1 ranges reported as not checkable (QEMU's memory map differs); hand-made board log: each of the four answers as written |
 | K6 | after merge, `board-kit.yml` on request from `main` | a private package `board-YYYYMMDD.1`; the anonymous fetch refused with an access error |
+
+## Results (pull request #289)
+
+| Row | Result |
+| - | - |
+| K1 | holds: CI's Linux job passed; `linux2` 3 of 3 cases and `linux3` 6 of 6 against the baselines: 0 verdict changes, 0 finding-line changes, 0 disagreements (runs 50081522812, 50081527196); M5 unchanged, so the demand is still MMIO 0x9030000 and INTID 39 [F] |
+| K2 | holds: both build (local and CI); the first-light image has no UART2 region in partition A's map (0 entries against 2 in the normal build) and its console references 0x040D0000; the other cix-p1 builds are unchanged [F] |
+| K3a | holds: 13 files, every SHA-256 as recorded (local and CI); one changed byte fails the fetch [F] |
+| K3b | holds: the same bytes as the record's `partition-a.dtb` [F] |
+| K3c | holds: `dt_check.py` reports no finding for n2, n3, n8, b2 and first light; the first-light DTB has no UART node (`test_first_light_has_no_uart`) [F] |
+| K4 | holds: the job builds the five variants (52944 to 53328 bytes), lays out 37 files, `SHA256SUMS` verifies 37 files, the layout and size checks pass; nothing is uploaded on a pull request [F] |
+| K5 | holds in part. QEMU (the job's smoke run, 6 GiB): CurrentEL 2 and E2H 0 PASS; boot CPU FAIL (MPIDR 0x80000000, QEMU's, as expected); the three cix-p1 ranges were reported free (PASS), not "not checkable" as written: with 6 GiB QEMU's RAM covers them, so the probe could check them, and the answer is right for that memory map. The expectation was wrong, not the tool. Hand-made logs: the six `verify_kit` cases pass (all pass, E2H set, EL1, another boot CPU, HAVEN range taken, missing lines unknown) [F] |
+| K6 | after merge |
