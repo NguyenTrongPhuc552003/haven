@@ -49,31 +49,15 @@ tools/scripts/cross-compile.sh [--toolchain PATH] [--jobs N]
 
 ## `qemu-run.sh`
 
-Thin wrapper around `scripts/qemu-run.sh` that sets sensible defaults and
-validates that QEMU is new enough before launching.
+Delegates to `scripts/qemu/qemu-run.sh`, which boots the `arm64-qemu` build
+of Haven on QEMU `virt` with the two partition guests, if they are built.
+It reads no configuration file and passes its arguments on unchanged.
 
 ### Usage
 
 ```bash
-tools/scripts/qemu-run.sh [--config CONFIG_YAML] [--debug]
+tools/scripts/qemu-run.sh
 ```
-
-### Behaviour
-
-1. **QEMU version check** - parses `qemu-system-aarch64 --version` and aborts
-   if the detected version is older than 5.0.
-2. **Config loading** - reads `CONFIG_YAML` (default: `configs/arm64/qemu-virt.yaml`)
-   to determine machine type, memory size, partition ELF images, and device
-   passthrough settings.
-3. **QEMU invocation** - delegates to `scripts/qemu-run.sh` with the resolved
-   flags.
-
-### Options
-
-| Flag       | Default                        | Description                                  |
-| ---------- | ------------------------------ | -------------------------------------------- |
-| `--config` | `configs/arm64/qemu-virt.yaml` | YAML config file for the virtual platform    |
-| `--debug`  | off                            | Adds `-s -S` to enable GDB stub on port 1234 |
 
 ### Prerequisites
 

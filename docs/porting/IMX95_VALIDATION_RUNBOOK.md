@@ -44,8 +44,7 @@ cd /path/to/haven
 # Configure for i.MX95
 cmake -B build-imx95 \
       -DCMAKE_TOOLCHAIN_FILE=cmake/arm64.cmake \
-      -DHAVEN_PLATFORM=imx95-devkit \
-      -DHAVEN_CONFIG=configs/arm64/imx95-devkit.yaml
+      -DHAVEN_PLATFORM=imx95-devkit
 
 # Build
 cmake --build build-imx95 --parallel $(nproc)
@@ -165,7 +164,6 @@ scripts/evidence/capture_imx95.sh \
 # Generate the full evidence bundle for this run
 scripts/evidence/gen_summary.sh \
   --platform imx95-devkit \
-  --config configs/arm64/imx95-devkit.yaml \
   --boot-log boot-$(date +%Y%m%d).txt \
   --test-log test-results-$(date +%Y%m%d).txt \
   --output build/evidence/imx95/

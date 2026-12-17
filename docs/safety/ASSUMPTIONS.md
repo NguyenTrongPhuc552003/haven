@@ -27,7 +27,8 @@ claims hold. Any claim made in the thesis is conditioned on these assumptions.
    partition is launched.
 2. Platform firmware provides correct hardware configuration metadata
    (e.g., memory map, SMMU StreamID assignments, interrupt routing table).
-3. Partition configurations (configs/arm64/*.yaml) are provided by a trusted
+3. Partition configurations (`src/platform/<board>/` and the grants in
+   `configs/<board>/`) are provided by a trusted
    operator and are not modifiable at runtime by any guest partition.
 4. The hypervisor TCB consists only of the files listed in `src/core/` and
    `include/haven/`. Guest code in `src/guest/` is untrusted by definition.

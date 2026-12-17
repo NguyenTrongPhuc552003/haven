@@ -8,13 +8,15 @@ Primary target board:
 - NXP i.MX95 Dev Kit
 
 Purpose:
-- Provide the board-specific setup needed to execute the validation runbook in [docs/porting/IMX95_VALIDATION_RUNBOOK.md](/Users/user/Documents/haven/docs/porting/IMX95_VALIDATION_RUNBOOK.md).
+- Provide the board-specific setup needed to execute the validation runbook in [IMX95_VALIDATION_RUNBOOK.md](IMX95_VALIDATION_RUNBOOK.md).
 - Establish one checked-in candidate configuration for initial Linux plus FreeRTOS bring-up.
 
 ## Board baseline
 
-Reference configuration:
-- [configs/arm64/imx95-devkit.yaml](/Users/user/Documents/haven/configs/arm64/imx95-devkit.yaml)
+Reference configuration: none checked in. The YAML candidate that used to
+be here was removed on 2026-12-17: nothing read it and it disagreed with
+the code. A board port is a `src/platform/<board>/` directory and a grant
+in `configs/<board>/`, as `src/platform/cix-p1/` and `configs/cix-p1/` are.
 
 Host assumptions:
 - macOS or Linux host with serial terminal access.
@@ -28,7 +30,7 @@ Software assumptions:
 
 ## Pre-flight checks
 
-1. Validate the checked-in config with `./scripts/check-configs.sh`.
+1. Write the board's memory map (`src/platform/<board>/memory.h`) from the board manual.
 2. Record the Git commit for the hypervisor, Linux guest payload, and FreeRTOS payload.
 3. Confirm the boot chain in use: ROM, SPL, U-Boot, and any board firmware packaging.
 4. Confirm the board serial device path on the host and verify console output at the expected baud rate.
@@ -53,7 +55,7 @@ If `screen` is unavailable, use any equivalent serial logger that preserves raw 
 ## Initial bring-up sequence
 
 1. Run `./scripts/test.sh` locally before touching hardware.
-2. Validate [configs/arm64/imx95-devkit.yaml](/Users/user/Documents/haven/configs/arm64/imx95-devkit.yaml) and compare every reserved range with the board manual.
+2. Compare every range in the board's memory map with the board manual.
 3. Load the hypervisor image and confirm early boot logs appear on UART.
 4. Start the Linux partition and verify a minimal health signal:
    - boot completes without panic
@@ -88,7 +90,7 @@ Store the following under `build/evidence/imx95/` or an equivalent retained path
 
 ## Open items before formal campaign
 
-1. Replace candidate memory ranges in [configs/arm64/imx95-devkit.yaml](/Users/user/Documents/haven/configs/arm64/imx95-devkit.yaml) with board-manual-confirmed values.
+1. Write the memory map from board-manual-confirmed values.
 2. Add exact serial adapter identifiers once the lab setup is fixed.
 3. Define the acceptance threshold for RTOS latency during Linux stress.
 4. Link collected evidence into the thesis traceability material after the first successful board run.
