@@ -183,6 +183,10 @@ hv_status_t hv_arch_stage2_map(uint32_t partition_id, uint64_t ipa, uint64_t pa,
 	if ((ipa & (HV_PAGE_SIZE - 1)) || (pa & (HV_PAGE_SIZE - 1)) ||
 	    (size & (HV_PAGE_SIZE - 1)))
 		return HV_EINVAL;
+	/* Beyond the 39-bit IPA space the level-1 index would wrap and
+	 * alias a low IPA (20261217-el2-core-fixes C7) */
+	if (ipa >= HV_ARCH_IPA_LIMIT || size > HV_ARCH_IPA_LIMIT - ipa)
+		return HV_EINVAL;
 
 	/* Translate portable bits to S2AP, MemAttr, SH and XN once
 	 * (same for all pages in the region). */
