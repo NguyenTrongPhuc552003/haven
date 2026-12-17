@@ -169,6 +169,38 @@ static void test_vcpus(void)
 	printf("[PASS] two vCPUs: CPU_ON rules, AFFINITY_INFO states, CPU_OFF\n");
 }
 
+/* 20261217-el2-core-fixes C2: vCPU 0 runs on HAVEN's boot CPU and must
+ * stay on. PSCI's way to say so: a uniprocessor Trusted OS resident on
+ * vCPU 0, so the OS never offlines it; a CPU_OFF that comes anyway is
+ * DENIED and the vCPU keeps running. */
+static void test_vcpu0_stays_on(void)
+{
+	struct hv_psci_vcpus v = two();
+	hv_psci_action_t a;
+	hv_u32 idx = 99U;
+
+	v.state[1] = HV_VCPU_ON;
+	assert(vcall(&v, 0x80000001ULL, HV_PSCI_MIGRATE_INFO_TYPE, 0, 0, &a,
+		     &idx) == HV_PSCI_TOS_UP_NOT_MIGRATE &&
+	       a == HV_PSCI_RESUME);
+	assert(vcall(&v, 0x80000001ULL, HV_PSCI_MIGRATE_INFO_UP_CPU_64, 0, 0,
+		     &a, &idx) == 0x80000000ULL &&
+	       a == HV_PSCI_RESUME);
+	assert(vcall(&v, 0x80000001ULL, HV_PSCI_MIGRATE_INFO_UP_CPU_32, 0, 0,
+		     &a, &idx) == 0x80000000ULL);
+	assert(code(vcall(&v, 0x80000000ULL, HV_PSCI_CPU_OFF, 0, 0, &a,
+			  &idx)) == HV_PSCI_DENIED);
+	assert(a == HV_PSCI_RESUME && v.state[0] == HV_VCPU_ON);
+	(void)vcall(&v, 0x80000001ULL, HV_PSCI_CPU_OFF, 0, 0, &a, &idx);
+	assert(a == HV_PSCI_STOP_VCPU && idx == 1U);
+	/* one vCPU (no table): as before, no Trusted OS, CPU_OFF stops */
+	assert(vcall(NULL, 0x80000000ULL, HV_PSCI_MIGRATE_INFO_TYPE, 0, 0, &a,
+		     &idx) == HV_PSCI_TOS_NOT_PRESENT_MP);
+	(void)vcall(NULL, 0x80000000ULL, HV_PSCI_CPU_OFF, 0, 0, &a, &idx);
+	assert(a == HV_PSCI_STOP_OFF);
+	printf("[PASS] vCPU 0 stays on: Trusted OS resident, CPU_OFF denied\n");
+}
+
 /* 20261205-partition-stop: the CPUs that stop with a partition. */
 static void test_partition_peers(void)
 {
@@ -206,6 +238,7 @@ int main(void)
 	test_stop();
 	test_unknown();
 	test_vcpus();
+	test_vcpu0_stays_on();
 	test_partition_peers();
 	printf("test_psci: all passed\n");
 	return 0;

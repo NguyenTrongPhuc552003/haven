@@ -1012,6 +1012,25 @@ static void part_b_vtimer_assign(hv_u32 cpu)
  * The PSCI CPU_ON call is asynchronous: the CPU may still be waking up
  * when we write the mailbox, so the SEV in hv_arch_secondary_start
  * guarantees the wake-up is observed. */
+/* As partition A's start (C8): the firmware may still hold the CPU or
+ * be switching it off, ALREADY_ON, retry. */
+#define PART_B_ON_RETRIES 50U
+#define PART_B_ON_RETRY_US 2000U
+
+static int part_b_cpu_on(hv_u32 cpu)
+{
+	extern void hv_arch_delay_us(uint64_t us);
+	int rc;
+
+	for (unsigned tries = 0;; tries++) {
+		rc = hv_arch_psci_cpu_on(hv_arch_logical_mpidr(cpu),
+					 (uintptr_t)secondary_entry);
+		if (rc != HV_PSCI_ALREADY_ON || tries >= PART_B_ON_RETRIES)
+			return rc;
+		hv_arch_delay_us(PART_B_ON_RETRY_US);
+	}
+}
+
 static void part_b_start_cpu(hv_u32 cpu)
 {
 	extern void hv_printk(const char *fmt, ...);
@@ -1024,8 +1043,7 @@ static void part_b_start_cpu(hv_u32 cpu)
 		hv_printk("HAVEN: no CPU %u in the CPU map - partition B not "
 			  "started\n",
 			  (unsigned)cpu);
-	} else if (hv_arch_psci_cpu_on(hv_arch_logical_mpidr(cpu),
-				       (uintptr_t)secondary_entry) == 0) {
+	} else if (part_b_cpu_on(cpu) == 0) {
 		hv_arch_secondary_start(cpu, partition_b_secondary_cpu_init);
 		/* PSCI success only means the CPU was switched on; partition B
 		 * runs there when the CPU reports its EL2 setup done (B3). */
