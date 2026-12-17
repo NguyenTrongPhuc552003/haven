@@ -5,7 +5,8 @@
  * Supported: PSCI_VERSION, PSCI_FEATURES, MIGRATE_INFO_TYPE,
  * AFFINITY_INFO (own vCPU only), CPU_SUSPEND (returns at once, which the
  * spec allows as an immediate wake-up), CPU_ON (DENIED for one vCPU; for
- * a multi-vCPU partition see hv_psci_call_vcpus),
+ * a multi-vCPU partition see hv_psci_call_vcpus, which also answers
+ * MIGRATE_INFO_TYPE and MIGRATE_INFO_UP_CPU so that vCPU 0 stays on),
  * CPU_OFF, SYSTEM_OFF and SYSTEM_RESET (the partition is stopped).
  * Everything else returns NOT_SUPPORTED, including SMCCC_VERSION, so a
  * Linux guest keeps SMCCC v1.0 and makes no further SMCCC calls.
@@ -154,8 +155,25 @@ hv_psci_action_t hv_psci_call_vcpus(const hv_u64 x[4], hv_u64 mpidr,
 			       (hv_u64)v->state[i] :
 			       psci_ret(HV_PSCI_INVALID_PARAMETERS);
 		return HV_PSCI_RESUME;
+	case HV_PSCI_MIGRATE_INFO_TYPE:
+		if (v->count < 2U)
+			return hv_psci_call(x, mpidr, ret);
+		*ret = HV_PSCI_TOS_UP_NOT_MIGRATE;
+		return HV_PSCI_RESUME;
+	case HV_PSCI_MIGRATE_INFO_UP_CPU_32:
+	case HV_PSCI_MIGRATE_INFO_UP_CPU_64:
+		if (v->count < 2U)
+			return hv_psci_call(x, mpidr, ret);
+		*ret = v->mpidr[0];
+		return HV_PSCI_RESUME;
 	case HV_PSCI_CPU_OFF:
 		i = vcpu_index(v, mpidr);
+		if (v->count > 1U && i == 0) {
+			/* vCPU 0 runs on HAVEN's boot CPU, which cannot be
+			 * switched off (C2): it keeps running */
+			*ret = psci_ret(HV_PSCI_DENIED);
+			return HV_PSCI_RESUME;
+		}
 		if (v->count > 1U && i >= 0) {
 			v->state[i] = HV_VCPU_OFF;
 			*index = (hv_u32)i;

@@ -24,6 +24,8 @@
 #define HV_PSCI_AFFINITY_INFO_32 0x84000004U
 #define HV_PSCI_AFFINITY_INFO_64 0xC4000004U
 #define HV_PSCI_MIGRATE_INFO_TYPE 0x84000006U
+#define HV_PSCI_MIGRATE_INFO_UP_CPU_32 0x84000007U
+#define HV_PSCI_MIGRATE_INFO_UP_CPU_64 0xC4000007U
 #define HV_PSCI_SYSTEM_OFF 0x84000008U
 #define HV_PSCI_SYSTEM_RESET 0x84000009U
 #define HV_PSCI_FEATURES 0x8400000AU
@@ -44,6 +46,11 @@
 
 /* MIGRATE_INFO_TYPE 2: no Trusted OS that needs migrating */
 #define HV_PSCI_TOS_NOT_PRESENT_MP 2U
+/* MIGRATE_INFO_TYPE 1: a uniprocessor Trusted OS that cannot migrate,
+ * resident on the CPU MIGRATE_INFO_UP_CPU names; the OS never switches
+ * that CPU off (20261217-el2-core-fixes C2: vCPU 0 is on HAVEN's boot
+ * CPU) */
+#define HV_PSCI_TOS_UP_NOT_MIGRATE 1U
 
 /* MPIDR affinity fields Aff3 [39:32] and Aff2..Aff0 [23:0] */
 #define HV_PSCI_MPIDR_AFF_MASK 0xFF00FFFFFFULL
