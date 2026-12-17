@@ -18,7 +18,7 @@ on:
       try-tag:
         description: The published try release for scenes A to C
         required: true
-        default: try-20261115.1
+        default: try-20261205.1
 
 permissions:
   contents: read
@@ -84,12 +84,21 @@ jobs:
           mkdir -p build/probe && echo "visibility probe: nothing private" > build/probe/probe.txt
           (cd build/probe && oras push "$PACKAGE:visibility-probe" --artifact-type application/vnd.haven.probe.v1 \
             --annotation "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" probe.txt)
+          # positive control: with credentials the probe is there
+          oras manifest fetch "$PACKAGE:visibility-probe" > /dev/null
           oras logout ghcr.io
-          if oras manifest fetch "$PACKAGE:visibility-probe" > /dev/null 2>&1; then
+          # only an authorization error means private; any other failure
+          # (network, rate limit, server error) is not evidence
+          # (20261217-tooling-fixes T4)
+          if out=$(oras manifest fetch "$PACKAGE:visibility-probe" 2>&1); then
             echo "FAIL: $PACKAGE is public; nothing else is pushed until the owner makes it private" >&2
             exit 1
           fi
-          echo "probe refused without credentials: the package is private"
+          if ! printf '%s' "$out" | grep -qiE '401|403|404|unauthorized|denied|not found'; then
+            echo "FAIL: the anonymous fetch failed for another reason, so privacy is not shown: $out" >&2
+            exit 1
+          fi
+          echo "probe refused without credentials (authorization error): the package is private"
       - name: Publish (private GHCR package) (D8)
         id: push
         run: |
@@ -110,11 +119,15 @@ jobs:
       - name: Privacy check, anonymous fetch must be refused (D9)
         run: |
           oras logout ghcr.io 2>/dev/null || true
-          if oras manifest fetch "$PACKAGE:$TAG" > /dev/null 2>&1; then
+          if out=$(oras manifest fetch "$PACKAGE:$TAG" 2>&1); then
             echo "FAIL: the package can be fetched without credentials: it is public" >&2
             exit 1
           fi
-          echo "anonymous fetch refused, as expected"
+          if ! printf '%s' "$out" | grep -qiE '401|403|404|unauthorized|denied|not found'; then
+            echo "FAIL: the anonymous fetch failed for another reason, so privacy is not shown: $out" >&2
+            exit 1
+          fi
+          echo "anonymous fetch refused with an authorization error, as expected"
 
   test-macos:
     name: every scene on macOS (Homebrew's QEMU)
