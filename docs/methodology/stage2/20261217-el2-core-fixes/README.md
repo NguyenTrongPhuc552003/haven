@@ -89,3 +89,16 @@ partition A; UEFI may hold secondaries [H]. **[P]** Use A's retry.
 
 - `off-after-start`: `PSCI AFFINITY_INFO ... x1=0x1 -> 0x0` and `PSCI CPU_ON ... x1=0x1 -> 0xfffffffffffffffc`, 3 of 3 [F].
 - `vcpu0-off`: `vCPU 0 stopped by PSCI CPU_OFF; CPU 0 switched off`, `CPU 0 not switched off; parked`, `PSCI CPU_ON ... x1=0x0 -> 0xfffffffffffffffa`, `partition 1 stopped on CPUs 1; did not stop: 0`, 3 of 3 [F].
+
+## Results after the change (pull request #287)
+
+| Row | Result |
+| - | - |
+| C1 | holds: with `--uart-delay`, AFFINITY_INFO(1) -> 0x1 and the second CPU_ON -> 0x0, 3 of 3 [F] |
+| C1n | holds: without the delay, the same, 3 of 3 [F] |
+| C2 | holds: CPU_OFF from vCPU 0 -> 0xfffffffffffffffd (DENIED), no "parked" line, AFFINITY_INFO(0) -> 0x0, "partition 1 stopped on CPUs 0 1; did not stop: none", 3 of 3 [F]; CPU_ON(0) answers ALREADY_ON, as it should for a running vCPU |
+| C2h | holds: `test_psci` passes, the new case written and failing first [F] |
+| C3 to C8 | holds: every CI job passes, including the three cix-p1 builds; the quality gate first flagged two signed shift counts (fixed, values unchanged) [F] |
+| C9 | holds for the markers: Linux in partition A, cortex-a72 and `max`, N = 2 and 3, all markers [F]; the Trusted OS line is not in the job's log (it prints only the markers), so that part of the prediction is unchecked |
+| C10 | holds: controls, `linux2` and `linux3` against the baselines: 0 verdict changes, 0 finding-line changes, 0 disagreements (runs 50073715186, 50073719734, 50073725421) [F] |
+| C11 | over the estimate: +106 and -10 code lines, of which 27 are the register clears of C6 [F] |
