@@ -39,3 +39,17 @@ T5's error path.
 | X7 | `try.sh` | the same output on QEMU 8.2.2 as before; exit 0 on a good run; exit 1 when a tool crashes (shown with a missing image) |
 | X8 | campaign unit tests and a demand test on a tagged log | the tagged log gives the same JSON as KDAL's extractor |
 | X9 | every CI job | passes |
+
+## Results (pull request #288)
+
+| Row | Result |
+| - | - |
+| X1 | holds: `test_board_dump.py` passes with the v2 grant and PPI 25 enabled; the v1 grant gives exactly nine findings, "CPU 0 to 8 PPIs: interrupt enable drift" [F] |
+| X2 | holds: `haven-probe.efi` (37791 bytes) and `haven-boot.efi` (40130 bytes), no seed file (locally and in CI) [F] |
+| X3 | holds: the preset's image equals the ad-hoc options' image (`cmp`) [F] |
+| X4 | not yet run: with the next r1-demo run |
+| X5 | holds: a dump without GICD word 10 of the group-modifier registers raises a probe failure naming its address [F] |
+| X6 | holds: `scripts/dev/test.sh` runs the four tests and exits 0 [F] |
+| X7 | holds: on QEMU 8.2.2 the same output as before plus the "read at: marker" lines, exit 0; with an image moved away, exit 1 naming the two steps whose tools exited 2 [F] |
+| X8 | holds: `test_linux2` passes with the tagged-log case [F] |
+| X9 | holds: every CI job passes [F] |
