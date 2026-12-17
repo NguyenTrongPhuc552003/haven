@@ -139,12 +139,19 @@ jobs:
           cmake --preset arm64-cix-p1
           cmake --build build-cix-p1
           file build-cix-p1/haven.elf | grep -q "ARM aarch64"
-      # Partition A's Linux layout on cix-p1 (D5). The device tree IPA is a
-      # placeholder inside A's RAM for compiling, not a load decision.
-      - name: Cross-compile (cix-p1 draft, Linux layout, no boot)
+      # Partition A's Linux layout on cix-p1 (D5): the board build, with the
+      # device tree IPA the board loader uses (memory.h asserts they agree).
+      - name: Cross-compile (cix-p1, board build arm64-cix-p1-linux, no boot)
         run: |
-          cmake --preset arm64-cix-p1 -B build-cix-p1-linux -DHAVEN_PART_A_DTB_IPA=0x110000000 -DHAVEN_PART_A_VCPUS=8
+          cmake --preset arm64-cix-p1-linux
           cmake --build build-cix-p1-linux
+      # The board loader and probe, without the seeded-fault loaders (T2)
+      - name: Build the cix-p1 EFI loader and probe (board, no boot)
+        run: |
+          PLATFORM=cix-p1 SEEDS=no boot/efi/build.sh build-efi-cix-p1
+          ls build-efi-cix-p1/*.efi
+          test -f build-efi-cix-p1/haven-boot.efi && test -f build-efi-cix-p1/haven-probe.efi
+          ! ls build-efi-cix-p1/*seed* 2>/dev/null
       # Partition B on logical CPUs 8 and 9 (row P6).
       - name: Cross-compile (cix-p1 draft, partition B with 2 vCPUs, no boot)
         run: |

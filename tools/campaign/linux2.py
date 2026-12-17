@@ -71,8 +71,19 @@ def m2_verdict(text, n=2):
     return ("finding", bad) if bad else ("pass", [f"Linux, {WORDS[n]} vCPUs, hotplug, demand, power-off, B started"])
 
 
+DEMAND_TAG = "KDAL-DEMAND| "
+
+
 def demand(text):
-    """KDAL's demand (JSON text) from the UART, or None."""
+    """KDAL's demand (JSON text) from the UART, or None. KDAL's init since
+    5e53948 writes each report line to /dev/kmsg tagged "KDAL-DEMAND| " (its
+    demand-extract.py); those lines are read first, then the older form
+    between the markers (20261217-tooling-fixes T8)."""
+    lines = text.replace("\r", "").split("\n")
+    tagged = [ln.split(DEMAND_TAG, 1)[1] for ln in lines if DEMAND_TAG in ln]
+    if tagged:
+        body = [ln for ln in tagged if ln not in ("KDAL-DEMAND-BEGIN", "KDAL-DEMAND-END")]
+        return "\n".join(body) if "KDAL-DEMAND-END" in tagged else None
     m = re.search(r"KDAL-DEMAND-BEGIN(.*?)\nKDAL-DEMAND-END", text.replace("\r", ""), re.S)
     if not m:
         return None

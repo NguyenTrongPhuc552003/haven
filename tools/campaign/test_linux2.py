@@ -96,6 +96,17 @@ class M5(unittest.TestCase):
         self.assertNotIn("kdal: gpu", linux2.demand(text))
         self.assertEqual(demand_check(text)[0], "pass")
 
+    def test_tagged_kmsg_lines(self):
+        """20261217-tooling-fixes T8: KDAL's init writes the report through
+        /dev/kmsg, one tagged, timestamped line each (KDAL 5e53948)."""
+        plain = linux2.demand(fixture())
+        lines = ["KDAL-DEMAND-BEGIN"] + plain.split("\n") + ["KDAL-DEMAND-END"]
+        tagged = "\n".join(f"[    5.{i:06d}] KDAL-DEMAND| {ln}" for i, ln in enumerate(lines))
+        text = "Linux booted\n[    4.0] kdal: gpu driver registered\n" + tagged + "\n"
+        self.assertEqual(linux2.demand(text), plain)
+        self.assertEqual(demand_check(text)[0], "pass")
+        self.assertIsNone(linux2.demand(tagged.rsplit("\n", 1)[0]))  # no END: no report
+
     def test_no_demand(self):
         self.assertIsNone(linux2.demand("Linux booted, no KDAL\n"))
 

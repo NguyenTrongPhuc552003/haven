@@ -59,7 +59,11 @@ link haven-probe "$OUT/probe.o" "$OUT/efi_lib.o"
 
 cc -c "$SRC/sha256.c" -o "$OUT/sha256.o"
 cc -c "$SRC/boot.c" -o "$OUT/boot.o"
-for v in "" seed-mmu seed-e2h; do
+# SEEDS=no: the board build, without the seeded-fault loaders, which must
+# never reach a board (20261217-tooling-fixes T2)
+variants=("" seed-mmu seed-e2h)
+[ "${SEEDS:-yes}" = no ] && variants=("")
+for v in "${variants[@]}"; do
 	def=()
 	[ "$v" = seed-mmu ] && def=(-DSEED_MMU)
 	[ "$v" = seed-e2h ] && def=(-DSEED_E2H)

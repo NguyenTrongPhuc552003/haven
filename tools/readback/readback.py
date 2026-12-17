@@ -215,6 +215,15 @@ class ProbeFailure(Exception):
     """The state could not be read (v17: a CPU without a redistributor frame)."""
 
 
+class _DumpWords(dict):
+    """A dump's register words: one that is missing is a probe failure
+    (exit 2) naming its address, not a KeyError that exits 1, the findings
+    code (20261217-tooling-fixes T5). get() still returns None."""
+
+    def __missing__(self, addr):
+        raise ProbeFailure(f"the dump has no word at {addr:#x}")
+
+
 def use_platform(name):
     """v17: the addresses of platform name."""
     global IMG_PA, IMG_SIZE, SMMU_BASE, GICD_BASE, GICR_BASE, NCPUS, CPU_MPIDR
@@ -557,7 +566,7 @@ def el3_snapshot(text):
     Non-secure Group 1 when IGROUPR = 1 and IGRPMODR = 0; Secure interrupts
     read as zero in the Non-secure view (enable, routing, priority), and a
     Non-secure priority reads shifted left by one bit."""
-    mem, words, sysregs, begin, end = {}, {}, {}, None, None
+    mem, words, sysregs, begin, end = {}, _DumpWords(), {}, None, None
     for line in text.splitlines():
         p = line.split()
         if len(p) < 3 or p[0] != "RB":

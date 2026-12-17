@@ -212,10 +212,11 @@ relocation: both the loader (`AllocateAddress`) and EDK2's own image loader
 0xF000_0000 taken by boot-time allocations, the fallback is another fixed
 address from the free ranges above, not relocation.
 
-What the current draft does instead: `src/platform/cix-p1/memory.h` lines
-52-57 keep 0x8000_0000, inside the secure reservation; EDK2 would refuse
-that range (it is an `EfiReservedMemoryType` allocation), and a CPU write
-there from the non-secure world would hit TF-A's protected memory [I].
+An earlier draft of `src/platform/cix-p1/memory.h` kept 0x8000_0000,
+inside the secure reservation; EDK2 would have refused that range (an
+`EfiReservedMemoryType` allocation). It now loads HAVEN at 0xF000_0000
+(8 MiB), as this study recommends (corrected 2026-12-17,
+20261217-tooling-fixes T9).
 
 ## 6. Console, timer and interrupts at hand-off
 
