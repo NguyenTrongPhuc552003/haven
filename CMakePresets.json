@@ -31,6 +31,17 @@
             }
         },
         {
+            "name": "arm64-cix-p1-linux",
+            "displayName": "ARM64 - CIX P1, partition A runs Linux (board build)",
+            "description": "cix-p1 with partition A's device tree at IPA 0x1_1000_0000 (the board loader's address) and 8 vCPUs: what haven-boot.efi loads (20261217-tooling-fixes T3)",
+            "inherits": "arm64-cix-p1",
+            "binaryDir": "${sourceDir}/build-cix-p1-linux",
+            "cacheVariables": {
+                "HAVEN_PART_A_DTB_IPA": "0x110000000",
+                "HAVEN_PART_A_VCPUS": "8"
+            }
+        },
+        {
             "name": "arm64-imx95",
             "displayName": "ARM64 - NXP i.MX95 Dev Kit",
             "description": "Cross-compile for ARM64 targeting the NXP i.MX95 Dev Kit (thesis primary board)",
@@ -76,6 +87,10 @@
             "name": "arm64-cix-p1",
             "configurePreset": "arm64-cix-p1",
             "jobs": 4
+        },
+        {
+            "name": "arm64-cix-p1-linux",
+            "configurePreset": "arm64-cix-p1-linux"
         },
         {
             "name": "arm64-imx95",
