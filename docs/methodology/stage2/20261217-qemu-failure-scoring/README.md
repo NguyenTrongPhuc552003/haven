@@ -50,6 +50,17 @@ kill rate of M2 and M4, the metric chapter 7 reports.
 | Q6 | CI's real boots (qemu-direct on cortex-a72 and max; partition B, TF-A) | pass, unchanged |
 | Q7 | the campaign's `boot` scenario (controls) against its baseline | 0 verdict changes, 0 disagreements: no case of the current sets makes QEMU fail [P] |
 
-## Results
+## Results (pull request #291)
 
-To be written after the runs.
+| Row | Result |
+| - | - |
+| Q1 | holds: exit 2, "QEMU exited with status 1 before the markers: cannot judge"; at `main` the same test gave exit 1 [F] |
+| Q2 | holds: exit 1 [F] |
+| Q3 | holds: exit 1 [F] |
+| Q4 | holds: exit 2, no traceback; at `main`: exit 1 with a `FileNotFoundError` traceback after a 10 s wait for the QMP socket [F] |
+| Q5 | holds: exit 2, "guest_b_status not found"; at `main`: exit 1 [F] |
+| Q6 | holds: CI's qemu-direct boots (cortex-a72, max), the partition B checks, TF-A and Linux in partition A all pass [F] |
+| Q7 | holds: controls, 6 of 6 cases against the baseline: 0 verdict changes, 0 finding-line changes, 0 disagreements (run 50086393335) [F] |
+
+Q1 to Q5 ran locally (QEMU not needed: stand-ins) and in CI's qemu-direct
+job.
