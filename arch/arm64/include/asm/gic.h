@@ -134,8 +134,8 @@
 #define GICR_CTLR_UWP (1U << 31) /* Upstream Write Pending */
 
 /* GICR_WAKER bits */
-#define GICR_WAKER_PROCESSOR_SLEEP (1U << 1) /* Set to power down */
-#define GICR_WAKER_CHILDREN_ASLEEP (1U << 2) /* Indicates powered down */
+#define GICR_WAKER_PROCESSOR_SLEEP (1U << 1U) /* Set to power down */
+#define GICR_WAKER_CHILDREN_ASLEEP (1U << 2U) /* Indicates powered down */
 
 /* GICR_TYPER bits */
 #define GICR_TYPER_PLPIS (1UL << 0) /* Physical LPIs supported */

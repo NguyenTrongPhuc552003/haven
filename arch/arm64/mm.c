@@ -46,7 +46,7 @@ static hv_pt_page_t *pt_roots[HV_ARCH_MAX_PARTITIONS];
  * partition's table, so a device never reaches the rest of its partition.
  * Same walk format as pt_roots (4KB granule, 39-bit IPA, level-1 start). */
 #define HV_ARCH_MAX_DMA_STREAMS 256
-#define HV_ARCH_IPA_LIMIT (1ULL << 39)
+#define HV_ARCH_IPA_LIMIT (1ULL << 39U)
 static hv_pt_page_t *dma_roots[HV_ARCH_MAX_DMA_STREAMS];
 
 /* -----------------------------------------------------------------------
