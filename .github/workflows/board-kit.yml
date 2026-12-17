@@ -1,0 +1,133 @@
+# The board kit (docs/methodology/stage2/20261217-board-kit): every file the
+# owner copies to a USB stick for the Orange Pi 6 Plus, built from one
+# commit and its ecosystem.lock.json, laid out, checksummed and tried in
+# QEMU's UEFI Shell (the scripts and the loader; HAVEN itself needs the
+# board). The kit holds the private SDK kernel: on a pull request nothing
+# leaves the runner; on request from main it is pushed as a PRIVATE GHCR
+# package after a visibility probe, and an anonymous fetch must be
+# refused. Nothing here creates a release or uploads an Actions artifact.
+name: board kit
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/board-kit.yml
+      - tools/board/**
+      - boot/efi/**
+      - configs/cix-p1/**
+      - src/platform/cix-p1/**
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Push the kit as a private GHCR package (from main only)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  PACKAGE: ghcr.io/nguyentrongphuc552003/haven-board-kit
+
+jobs:
+  kit:
+    name: build, lay out and try the board kit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pinned KDAL, SDK kernel, tools and kdal.ko
+        id: lp
+        uses: ./.github/actions/linux-partition
+      - name: Kit tools (UEFI firmware, FAT image tools)
+        run: scripts/ci/apt-install.sh qemu-efi-aarch64 mtools dosfstools
+      - name: The kit's tag
+        run: |
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            echo "TAG=pr-${{ github.event.number }}" >> "$GITHUB_ENV"
+          else
+            echo "TAG=board-$(date -u +%Y%m%d).${{ github.run_number }}" >> "$GITHUB_ENV"
+          fi
+      - name: Linux v7.3 device-tree inputs, hash-checked (K3)
+        run: tools/board/fetch-dts.sh build/dts
+      - name: HAVEN for every variant (K4)
+        run: tools/board/build-variants.sh build/variants
+      - name: The cix-p1 loaders and probe, no seed loaders (K2, K4)
+        run: |
+          PLATFORM=cix-p1 SEEDS=no boot/efi/build.sh build/efi
+          PLATFORM=cix-p1 FIRST_LIGHT=yes boot/efi/build.sh build/efi-first-light
+      - name: The kernel Image and the initramfs (KDAL's init and kdal.ko)
+        env:
+          IMAGE: ${{ steps.lp.outputs.image }}
+        run: |
+          cp "$IMAGE" build/Image
+          tools/board/make-initramfs.sh "$PWD/kdal" "$PWD/kdal/kdal.ko" build/initramfs.cpio
+      - name: Lay out the kit (K4, K5)
+        run: |
+          python3 tools/board/make_kit.py --out "build/haven-board-kit-$TAG" --efi build/efi \
+            --first-light-efi build/efi-first-light/haven-boot-first-light.efi --builds build/variants \
+            --image build/Image --cpio build/initramfs.cpio --dts build/dts --tag "$TAG"
+          (cd "build/haven-board-kit-$TAG" && sha256sum -c --quiet SHA256SUMS && echo "SHA256SUMS: $(wc -l < SHA256SUMS) files OK")
+      - name: Host tools' unit tests
+        run: python3 -m unittest discover -s tools/board -p 'test_*.py'
+      - name: The kit in QEMU's UEFI Shell (probe.nsh, boot-n3.nsh and the loader)
+        run: tools/board/smoke-kit.sh "build/haven-board-kit-$TAG" build/smoke
+      - name: Pack
+        run: |
+          mkdir -p dist
+          tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=2026-01-01 \
+            -C build -czf "dist/haven-board-kit-$TAG.tar.gz" "haven-board-kit-$TAG"
+          (cd dist && sha256sum "haven-board-kit-$TAG.tar.gz" > "haven-board-kit-$TAG.tar.gz.sha256" && cat ./*.sha256)
+      # A package this public repository's workflow creates is public until
+      # the owner makes it private: push nothing private before an
+      # anonymous fetch of a harmless probe is refused (as r1-demo)
+      - name: Visibility probe, before any private content
+        if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+        run: |
+          echo "$GH_TOKEN" | oras login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          mkdir -p build/probe && echo "visibility probe: nothing private" > build/probe/probe.txt
+          (cd build/probe && oras push "$PACKAGE:visibility-probe" --artifact-type application/vnd.haven.probe.v1 \
+            --annotation "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" probe.txt)
+          oras manifest fetch "$PACKAGE:visibility-probe" > /dev/null
+          oras logout ghcr.io
+          if out=$(oras manifest fetch "$PACKAGE:visibility-probe" 2>&1); then
+            echo "FAIL: $PACKAGE is public; nothing else is pushed until the owner makes it private" >&2
+            exit 1
+          fi
+          if ! printf '%s' "$out" | grep -qiE '401|403|404|unauthorized|denied|not found'; then
+            echo "FAIL: the anonymous fetch failed for another reason, so privacy is not shown: $out" >&2
+            exit 1
+          fi
+          echo "probe refused without credentials: the package is private"
+      - name: Publish (private GHCR package)
+        if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+        run: |
+          echo "$GH_TOKEN" | oras login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'oras logout ghcr.io' EXIT
+          if oras manifest fetch "$PACKAGE:$TAG" > /dev/null 2>&1; then
+            echo "FAIL: $PACKAGE:$TAG exists"; exit 1
+          fi
+          cd dist
+          oras push "$PACKAGE:$TAG" --artifact-type application/vnd.haven.board-kit.v1 \
+            --annotation "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+            --annotation "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            ./*.tar.gz ./*.tar.gz.sha256
+          echo "published $PACKAGE:$TAG at $(oras resolve "$PACKAGE:$TAG")"
+      - name: Privacy check, anonymous fetch must be refused
+        if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+        run: |
+          oras logout ghcr.io 2>/dev/null || true
+          if out=$(oras manifest fetch "$PACKAGE:$TAG" 2>&1); then
+            echo "FAIL: the package can be fetched without credentials: it is public" >&2
+            exit 1
+          fi
+          if ! printf '%s' "$out" | grep -qiE '401|403|404|unauthorized|denied|not found'; then
+            echo "FAIL: the anonymous fetch failed for another reason, so privacy is not shown: $out" >&2
+            exit 1
+          fi
+          echo "anonymous fetch refused, as expected"
