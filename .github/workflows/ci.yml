@@ -98,6 +98,9 @@ jobs:
         run: ./scripts/qemu/qemu-direct-check.sh build cortex-a72
       - name: Boot in QEMU (max)
         run: ./scripts/qemu/qemu-direct-check.sh build max
+      # rows Q1 to Q5 of docs/methodology/stage2/20261217-qemu-failure-scoring
+      - name: A QEMU failure is not a finding (stand-ins for QEMU)
+        run: python3 -m unittest -v scripts/qemu/test_check_exit.py
       # Partition B on CPU 2: QEMU's built-in PSCI starts it (qemu-psci).
       - name: Cross-compile (qemu-psci profile)
         run: |
