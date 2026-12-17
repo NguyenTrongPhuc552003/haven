@@ -27,6 +27,7 @@
 #include <asm/gic.h>
 #include "drivers/iommu/smmu_v3.h"
 #include "drivers/irqchip/gic_v3.h"
+extern uint64_t hv_arch_logical_mpidr(uint32_t cpu);
 #endif
 
 /* Forward declarations for platform and arch layers */
@@ -144,7 +145,10 @@ void haven_init(uintptr_t dtb_pa)
 		if (irq != 0U && (smmu_v3_enable_event_irq() != HV_OK ||
 				  gic_v3_configure_irq(irq, GIC_PRIO_HYPERVISOR,
 						       1) != HV_OK ||
-				  gic_v3_route_irq(irq, 0U) != HV_OK ||
+				  /* the boot CPU's MPIDR, not MPIDR 0: on
+				   * cix-p1 MPIDR 0 is logical CPU 1 (C5) */
+				  gic_v3_route_irq(irq, hv_arch_logical_mpidr(
+								 0U)) != HV_OK ||
 				  gic_v3_enable_irq(irq) != HV_OK)) {
 			irq = 0U;
 		}
