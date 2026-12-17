@@ -28,25 +28,55 @@ if [ "${1:-0}" -lt 9 ] || { [ "${1:-0}" -eq 9 ] && [ "${2:-0}" -lt 2 ]; }; then
 fi
 mkdir -p "$OUT"
 
+# step EXPECTED LOG PATTERN COMMAND...: run a tool, show the lines that
+# matter, and note a crash (a Python traceback) or an exit status outside
+# EXPECTED, e.g. a probe failure (2): the script then exits 1
+# (20261217-tooling-fixes T7). Read-back exits 1 for findings, which an
+# older QEMU gives in step 2 (no DMA grant), so 0 and 1 are both expected.
+BAD=0
+step() {
+	want=$1 log=$2 pat=$3
+	shift 3
+	rc=0
+	"$@" >"$log" 2>&1 || rc=$?
+	grep -E "$pat" "$log" || true
+	case " $want " in
+	*" $rc "*) ;;
+	*)
+		echo "   try: exit status $rc, expected one of: $want (log: $log)"
+		BAD=1
+		;;
+	esac
+	if grep -q "^Traceback (most recent call last)" "$log"; then
+		echo "   try: a tool crashed (log: $log)"
+		BAD=1
+	fi
+}
+
 echo
 echo "== 1/3  Two partitions on two CPUs (about 30 s)"
 echo "   Partition A (CPU 0) prints on the UART; partition B (CPU 2) has no UART"
 echo "   and reports through its own memory, which this script reads over QMP."
-python3 tools/partition-b-check.py images/good cortex-a72 60 | grep -E '^HAVEN: CPU 2|^PARTITION_A: (Hello|UART|duty)|^partition B status|^ok|^MISSING|^partition-b-check' || true
+step 0 "$OUT/step1.log" '^HAVEN: CPU 2|^PARTITION_A: (Hello|UART|duty)|^partition B status|^ok|^MISSING|^partition-b-check' \
+	python3 tools/partition-b-check.py images/good cortex-a72 60
 
 echo
 echo "== 2/3  Read-back: what the hardware enforces, compared with the grant"
-python3 tools/readback.py images/good grant.json "$OUT/good" --cpu cortex-a72 \
-	--device "$DEV" --marker "IRQ test done" | grep -E '^RESULT|FINDING' || true
+step "0 1" "$OUT/step2.log" '^RESULT|FINDING|read at' \
+	python3 tools/readback.py images/good grant.json "$OUT/good" --cpu cortex-a72 \
+	--device "$DEV" --marker "IRQ test done"
 
 echo
 echo "== 3/3  The same with a seeded fault: HAVEN also maps partition B's memory"
 echo "   into its own address space. Both partitions still work..."
-python3 tools/partition-b-check.py images/fault-el2-maps-b cortex-a72 60 | grep -E '^partition-b-check' || true
+step 0 "$OUT/step3a.log" '^partition-b-check' \
+	python3 tools/partition-b-check.py images/fault-el2-maps-b cortex-a72 60
 echo "   ...and only read-back notices:"
-python3 tools/readback.py images/fault-el2-maps-b grant.json "$OUT/fault" --cpu cortex-a72 \
-	--device "$DEV" --marker "IRQ test done" | grep -E '^RESULT|FINDING' || true
+step 1 "$OUT/step3b.log" '^RESULT|FINDING|read at' \
+	python3 tools/readback.py images/fault-el2-maps-b grant.json "$OUT/fault" --cpu cortex-a72 \
+	--device "$DEV" --marker "IRQ test done"
 
 echo
 echo "Full logs and reports: $OUT"
 echo "What this shows and how to build it yourself: README.md"
+exit "$BAD"

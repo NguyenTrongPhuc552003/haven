@@ -115,6 +115,31 @@ mkdir -p build/tests
 
 ./build/tests/test_psci
 
+# The four tests tests/CMakeLists.txt builds that this list lacked
+# (20261217-tooling-fixes T6)
+"$CC_BIN" -std=c11 -Wall -Wextra -Werror -Iinclude \
+	tests/unit/test_gicr_frames.c \
+	src/core/irq/gicr_frames.c \
+	-o build/tests/test_gicr_frames
+./build/tests/test_gicr_frames
+
+"$CC_BIN" -std=c11 -Wall -Wextra -Werror -Iinclude \
+	tests/unit/test_lr.c \
+	src/core/irq/lr.c \
+	-o build/tests/test_lr
+./build/tests/test_lr
+
+"$CC_BIN" -std=c11 -Wall -Wextra -Werror -Iinclude -Iboot/efi -Isrc/platform/qemu-virt \
+	tests/unit/test_boot_layout.c \
+	-o build/tests/test_boot_layout
+./build/tests/test_boot_layout
+
+"$CC_BIN" -std=c11 -Wall -Wextra -Werror -Iinclude -Iboot/efi -Isrc/platform/cix-p1 \
+	-DHAVEN_PLATFORM_CIX_P1 \
+	tests/unit/test_boot_layout.c \
+	-o build/tests/test_boot_layout_cix
+./build/tests/test_boot_layout_cix
+
 "$CC_BIN" -std=c11 -Wall -Wextra -Werror -Iinclude \
 	tests/unit/test_boot_protocol.c \
 	src/core/boot_protocol.c \
