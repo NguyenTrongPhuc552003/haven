@@ -38,12 +38,13 @@ without growing Haven's trusted code?
 | Two partitions, two CPUs | Partition A on CPU 0; partition B on CPU 2, started through PSCI after a ready handshake, with its own virtual timer | `stage2/20261102-partition-b/`, `stage2/20261102-secondary-cpu/` |
 | CPU time budgets | Enforced per CPU with the EL2 timer (A 8 ms, B 2 ms per 10 ms); partitions measure their own duty cycle | `stage2/20261102-budgets/` |
 | Haven's own memory | EL2 stage-1 identity map: Haven's image cacheable, MMIO device, partition RAM unmapped; read back | `stage2/20261102-el2-memory/` |
-| Read-back v6 | Stage-2, SMMU, GIC (including Haven's own timer interrupt) and Haven's EL2 map compared with a grant; seeded-fault case sets and randomly drawn held-out faults | `tools/readback/`, `stage2/20261102-a1-cases-v3/`, `stage2/20261102-readback-v4/` |
+| Read-back (v22) | Stage-2, SMMU, GIC (including Haven's own timer interrupt) and Haven's EL2 map compared with a grant; seeded-fault case sets and randomly drawn held-out faults | `tools/readback/`, `stage2/20261102-a1-cases-v3/`, `stage2/20261102-readback-v4/` |
 | Interference pipeline | Both demo guests cacheable; partition B measures timer latency, partition A runs CPU or memory load; checked in QEMU (numbers host-bound) | `stage2/20261102-interference/` |
 
 **Not done yet:** interference measurements (they need the board, see
 `docs/methodology/stage2/20261102-interference/PLAN.md`);
-no Linux guest; no board bring-up. Every known defect and its status is
+no board bring-up yet (the board arrives in March 2027; Linux with KDAL
+already runs in partition A on QEMU). Every known defect and its status is
 in [`FINDINGS.md`](docs/methodology/stage0/20261025-corrections/FINDINGS.md).
 
 ## Try it without a cross compiler
@@ -53,7 +54,7 @@ the read-back tool and `try.sh`. Unpacked anywhere, `./try.sh` needs only
 `qemu-system-aarch64`, `python3` and `dtc`: it boots both partitions, reads
 back the enforced state, then boots a deliberately faulty image that passes
 the boot check and is caught only by read-back. Download it from the
-pre-release [`try-20261115.1`](https://github.com/NguyenTrongPhuc552003/haven/releases/tag/try-20261115.1),
+pre-release [`try-20261205.1`](https://github.com/NguyenTrongPhuc552003/haven/releases/tag/try-20261205.1),
 built and tested by CI (`.github/workflows/try-release.yml`), or build it
 yourself with `scripts/release/make-try-bundle.sh`; see
 `scripts/release/try/README.md`. `elmos demo haven` fetches and runs it.
