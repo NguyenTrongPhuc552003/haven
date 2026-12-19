@@ -79,8 +79,15 @@ jobs:
           gh release create "$TAG" dist/*.tar.gz dist/*.tar.gz.sha256 dist/SHA256SUMS \
             --draft --prerelease --target "$GITHUB_SHA" \
             --title "HAVEN try bundle $TAG [untested]" --notes-file build/notes.md
-          id=$(gh api "repos/$GITHUB_REPOSITORY/releases" \
-            -q ".[] | select(.draft and .tag_name == \"$TAG\") | .id" | head -1)
+          # the list can lag the create by seconds (run 50467565989 asked
+          # once and missed the draft it had just made): ask for 30 s
+          id=
+          for _ in $(seq 10); do
+            id=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+              -q ".[] | select(.draft and .tag_name == \"$TAG\") | .id" | head -1)
+            [ -n "$id" ] && break
+            sleep 3
+          done
           [ -n "$id" ] || { echo "FAIL: no draft for $TAG"; exit 1; }
           echo "id=$id" >> "$GITHUB_OUTPUT"
 
