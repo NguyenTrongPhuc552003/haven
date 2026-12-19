@@ -38,6 +38,18 @@ extern void partitions_launch(void);
 
 /* Forward declarations defined later in this file */
 static void hv_print_banner(void);
+
+/* Set by CMakeLists.txt for the haven image; other builds of this file
+ * (host tests) say so */
+#ifndef HAVEN_VERSION_STRING
+#define HAVEN_VERSION_STRING "unknown"
+#endif
+#ifndef HAVEN_BUILD_COMMIT
+#define HAVEN_BUILD_COMMIT "unknown"
+#endif
+#ifndef HAVEN_BUILD_OPTIONS
+#define HAVEN_BUILD_OPTIONS "unknown"
+#endif
 static void hv_check_hardware_features(void);
 
 /* -----------------------------------------------------------------------
@@ -172,14 +184,19 @@ void haven_init(uintptr_t dtb_pa)
 }
 
 /* -----------------------------------------------------------------------
- * hv_print_banner - log hypervisor version to early UART.
+ * hv_print_banner - log the version, commit and options to early UART.
  * ----------------------------------------------------------------------- */
 static void hv_print_banner(void)
 {
 	/* hv_printk is defined in src/common/printk.c */
 	extern void hv_printk(const char *fmt, ...);
 	hv_printk("Haven hypervisor starting\n");
-	hv_printk("  Version: 0.6.2\n");
+	hv_printk("  Version: " HAVEN_VERSION_STRING "\n");
+	/* HEAD when CMake configured, and the layout options
+	 * (20261219-build-identity, HT-07): a serial log names its kit */
+	hv_printk("  Commit:  " HAVEN_BUILD_COMMIT "\n");
+	hv_printk("  Options: " HAVEN_BUILD_OPTIONS "\n");
+	/* the commit's time (SOURCE_DATE_EPOCH, cmake/reproducible.cmake) */
 	hv_printk("  Build:   " __DATE__ " " __TIME__ "\n");
 }
 
