@@ -296,6 +296,10 @@ hv_status_t smmu_v3_init(uintptr_t base, uint32_t nr_streams)
 	if (cmdqs < SMMU_CMDQ_LOG2)
 		return HV_ENOTSUP;
 
+	/* Transactions abort, not bypass, while the SMMU is off (HC-08) */
+	if (smmu_gbpa_abort(base) != 0)
+		return HV_EIO;
+
 	/* Disable SMMU (translation and queues) while configuring */
 	smmu_write32(base, SMMU_CR0, 0);
 	if (smmu_wait_cr0ack(base, 0) != 0)
