@@ -147,6 +147,11 @@ static void gicr_cpu_init(uint32_t cpu)
 	/* All SGIs/PPIs → Group 1 NS */
 	gic_write32(base, GICR_IGROUPR0, 0xffffffff);
 
+	/* None active: a CPU that went off without handing an interrupt back
+	 * would otherwise lose that PPI for good (HC-06), as the SPIs are
+	 * made inactive at the distributor at boot */
+	gic_write32(base, GICR_ICACTIVER0, 0xffffffffU);
+
 	/* SGIs enabled by default; PPIs disabled (assigned per partition) */
 	gic_write32(base, GICR_ICENABLER0, 0xffff0000U);
 	gic_write32(base, GICR_ISENABLER0, 0x0000ffffU);
