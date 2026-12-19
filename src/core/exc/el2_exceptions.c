@@ -400,6 +400,43 @@ static void __attribute__((noreturn)) unhandled_from_el1(hv_u64 esr, hv_u64 far)
 
 static volatile uint32_t psci_vcpus_lock;
 
+/*
+ * PSCI lines per CPU (HC-09, 20261219-psci-print-budget): the first
+ * HV_PSCI_PRINT_FULL calls in full, then one line per HV_PSCI_PRINT_EVERY,
+ * so a partition calling PSCI in a loop cannot fill the shared console.
+ * Each CPU handles its own traps, so its counters need no lock.
+ */
+#define HV_PSCI_PRINT_FULL 64U
+#define HV_PSCI_PRINT_EVERY 1024U
+#define HV_PSCI_PRINT_CPUS 16U
+static hv_u32 psci_printed[HV_PSCI_PRINT_CPUS];
+static hv_u32 psci_quiet[HV_PSCI_PRINT_CPUS];
+
+static void psci_print(hv_u32 cpu, const hv_u64 *x, hv_u64 ret)
+{
+	hv_u32 fid = (hv_u32)x[0];
+	hv_u32 i = cpu < HV_PSCI_PRINT_CPUS ? cpu : HV_PSCI_PRINT_CPUS - 1U;
+
+	if (!hv_printk)
+		return;
+	/* the end of a partition comes once: always said */
+	if (psci_printed[i] < HV_PSCI_PRINT_FULL ||
+	    fid == HV_PSCI_SYSTEM_OFF || fid == HV_PSCI_SYSTEM_RESET) {
+		psci_printed[i]++;
+		hv_printk("HAVEN: PSCI %s fid=0x%lx x1=0x%lx -> 0x%lx cpu=%u\n",
+			  hv_psci_name(fid), (unsigned long)x[0],
+			  (unsigned long)x[1], (unsigned long)ret,
+			  (unsigned)cpu);
+		return;
+	}
+	if (++psci_quiet[i] == HV_PSCI_PRINT_EVERY) {
+		psci_quiet[i] = 0U;
+		hv_printk("HAVEN: PSCI cpu=%u: %u more calls not printed, last %s -> 0x%lx\n",
+			  (unsigned)cpu, (unsigned)HV_PSCI_PRINT_EVERY,
+			  hv_psci_name(fid), (unsigned long)ret);
+	}
+}
+
 static void hv_handle_psci_call(hv_u32 ec, hv_u64 sp)
 {
 	volatile hv_u64 *frame = (volatile hv_u64 *)sp;
@@ -444,12 +481,7 @@ static void hv_handle_psci_call(hv_u32 ec, hv_u64 sp)
 		action = HV_PSCI_RESUME;
 	}
 
-	if (hv_printk)
-		hv_printk("HAVEN: PSCI %s fid=0x%lx x1=0x%lx -> 0x%lx cpu=%u\n",
-			  hv_psci_name((hv_u32)x[0]), (unsigned long)x[0],
-			  (unsigned long)x[1],
-			  (unsigned long)(action == HV_PSCI_RESUME ? ret : 0U),
-			  (unsigned)hv_arch_cpu_id());
+	psci_print(cpu, x, action == HV_PSCI_RESUME ? ret : 0U);
 
 	if (action == HV_PSCI_STOP_VCPU) {
 		/* One vCPU of several switched itself off (SMP3): its CPU is
