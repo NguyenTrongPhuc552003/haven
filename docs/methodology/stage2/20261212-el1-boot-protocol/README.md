@@ -192,3 +192,25 @@ them may not. Firmware must set SCR_EL3.HXEn and FGTEn before HAVEN writes
 HCRX_EL2 or the fine-grained trap registers [S, Arm ARM]. Which rows the
 CIX P1's cores need is checked against the board's own ID registers when
 it arrives (`G3` board readiness).
+
+## Amendment 2026-12-19: SPE and TRBE (finding HC-10)
+
+The review of 2026-12-13 asked whether booting.rst's SPE (and perhaps
+TRBE) row is set. booting.rst has no row for base SPE or for TRBE; its
+only SPE row is FEAT_SPE_FDS (HDFGRTR2/HDFGWTR2_EL2.nPMSDSFR_EL1), an
+FGT2 register already listed above as a limit [S, kernel.org's booting.rst
+of 2026-12-18]. What HAVEN does with them instead:
+
+- `mdcr_value()` (`arch/arm64/cpu.c`) writes only HPMN, so MDCR_EL2.E2PB
+  (bits 13:12) and E2TB (bits 25:24) are 0: the Statistical Profiling
+  and Trace Buffer units stay owned by EL2, and EL1 accesses to their
+  buffer registers trap to HAVEN, which reads them as zero [S, Arm ARM
+  MDCR_EL2; F, read]. A partition cannot use SPE or TRBE.
+- The CIX P1's cores have them (Cortex-A720 TRM: SPE configurable, TRBE
+  implemented) [S], but the v7.3 board device tree has no SPE or TRBE node
+  (`data/common/linux-dts-cix`, only the two core PMUs) [S], so Linux in
+  partition A does not probe their drivers [I].
+
+So this is a limit, now listed: profiling and trace buffers for partitions
+need E2PB and E2TB handed to EL1 with their own isolation review (a buffer
+written through the partition's stage 2), which is not planned for R1.
