@@ -4,6 +4,9 @@
 "haven-boot: load FILE at ADDR size N sha256 HEX" for every file before
 ExitBootServices; this compares each with KIT.json and names the variant
 the root's haven.bin and partition-a.dtb came from (20261217-board-kit K5).
+HAVEN's banner ("  Commit:  HEX", 20261219-build-identity) is compared with
+KIT.json's haven_commit: another commit is a mismatch, no banner fails
+nothing (the log may start after it).
 
 Usage: check-serial-sha.py SERIAL_LOG KIT.json
 Exit 0 when every loaded file is in the kit with that SHA-256.
@@ -13,6 +16,19 @@ import re
 import sys
 
 LOAD = re.compile(r"haven-boot: load (\S+) at 0x[0-9a-fA-F]+ size 0x([0-9a-fA-F]+) sha256 ([0-9a-fA-F]{64})")
+COMMIT = re.compile(r"^\s*Commit:\s+([0-9a-f]+|unknown)\s*$", re.M)
+
+
+def check_commit(text, kit):
+    """(row, bad): the banner's commit against KIT.json's haven_commit."""
+    want = str(kit.get("haven_commit", ""))
+    found = COMMIT.findall(text)
+    if not found:
+        return "unknown  HAVEN banner: no Commit line in the log", 0
+    got = found[-1]
+    if got != "unknown" and want.startswith(got) and len(got) >= 7:
+        return f"ok       HAVEN banner: commit {got} = kit's haven_commit", 0
+    return f"MISMATCH HAVEN banner: commit {got}, kit's haven_commit {want[:12] or 'absent'}", 1
 
 
 def check(text, kit):
@@ -38,8 +54,10 @@ def main(argv):
     text = open(argv[1], errors="replace").read()
     kit = json.load(open(argv[2]))
     rows, bad = check(text, kit)
-    for r in rows:
+    crow, cbad = check_commit(text, kit)
+    for r in rows + [crow]:
         print(r)
+    bad += cbad
     if not rows:
         print("check-serial-sha: no 'haven-boot: load' lines in the log")
         return 1

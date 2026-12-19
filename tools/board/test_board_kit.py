@@ -87,6 +87,18 @@ class SerialSha(unittest.TestCase):
         self.assertEqual(bad, 1)
         self.assertIn("variants/n3/haven.bin", rows[0])
 
+    def test_banner_commit(self):  # 20261219-build-identity, B3
+        kit = dict(self.KIT, haven_commit="52bc20c1d578" + "0" * 28)
+        ok = check_serial_sha.check_commit("Haven hypervisor starting\n  Commit:  52bc20c1d578\n", kit)
+        other = check_serial_sha.check_commit("  Commit:  0123456789ab\n", kit)
+        none = check_serial_sha.check_commit("haven-boot: load ...\n", kit)
+        self.assertEqual(ok[1], 0)
+        self.assertTrue(ok[0].startswith("ok"))
+        self.assertEqual(other[1], 1)
+        self.assertTrue(other[0].startswith("MISMATCH"))
+        self.assertEqual(none, ("unknown  HAVEN banner: no Commit line in the log", 0))
+        self.assertEqual(check_serial_sha.check_commit("  Commit:  unknown\n", kit)[1], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

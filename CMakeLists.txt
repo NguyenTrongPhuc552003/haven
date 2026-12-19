@@ -1,5 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
-project(haven VERSION 0.6.2 LANGUAGES C ASM)
+# The version's one copy is VERSION (20261219-build-identity, HT-07)
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" HAVEN_VERSION_FILE LIMIT_COUNT 1)
+project(haven VERSION ${HAVEN_VERSION_FILE} LANGUAGES C ASM)
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Haven - Static Partition Hypervisor
@@ -242,6 +244,32 @@ if(HAVEN_ARCH_ARM64)
         math(EXPR _haven_mmio "${HAVEN_PART_A_VCPUS} * (${HAVEN_PART_A_VCPUS} + 1)")
         target_compile_definitions(haven PRIVATE HAVEN_MMIO_MAX_REGIONS=${_haven_mmio}U)
     endif()
+    # What the banner says about this build (20261219-build-identity,
+    # HT-07): the version, HEAD's commit when CMake configured (it configures
+    # again when HEAD moves, cmake/reproducible.cmake) and the options that
+    # change the image's layout.
+    set(_haven_commit "unknown")
+    find_program(HAVEN_GIT_EXECUTABLE git)
+    if(HAVEN_GIT_EXECUTABLE)
+        execute_process(COMMAND ${HAVEN_GIT_EXECUTABLE} rev-parse --short=12 HEAD
+                        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+                        OUTPUT_VARIABLE _haven_head OUTPUT_STRIP_TRAILING_WHITESPACE
+                        RESULT_VARIABLE _haven_head_rc ERROR_QUIET)
+        if(_haven_head_rc EQUAL 0 AND _haven_head MATCHES "^[0-9a-f]+$")
+            set(_haven_commit "${_haven_head}")
+        endif()
+    endif()
+    if(PLATFORM STREQUAL "cix-p1" AND HAVEN_CIX_FIRST_LIGHT)
+        set(_haven_fl "on")
+    else()
+        set(_haven_fl "off")
+    endif()
+    set(_haven_options "platform ${PLATFORM}, profile ${HAVEN_BOOT_PROFILE}, partition A vCPUs ${HAVEN_PART_A_VCPUS}, partition B vCPUs ${HAVEN_PART_B_VCPUS}, first light ${_haven_fl}")
+    target_compile_definitions(haven PRIVATE
+        "HAVEN_VERSION_STRING=\"${PROJECT_VERSION}\""
+        "HAVEN_BUILD_COMMIT=\"${_haven_commit}\""
+        "HAVEN_BUILD_OPTIONS=\"${_haven_options}\"")
+    message(STATUS "Haven build: ${PROJECT_VERSION}, commit ${_haven_commit}; ${_haven_options}")
     message(STATUS "Haven PSCI conduit: ${HAVEN_PSCI_CONDUIT_DEFINE}"
                    " (profile ${HAVEN_BOOT_PROFILE})")
     target_link_options(haven PRIVATE
