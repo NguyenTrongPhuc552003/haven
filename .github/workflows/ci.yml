@@ -68,6 +68,8 @@ jobs:
           packages: gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu cloc
       - name: Gate unit tests
         run: python3 -m unittest discover -s tools/gate -p "test_*.py" -v
+      - name: The runner-retry decision (docs/methodology/stage2/20261219-runner-retry, Q1)
+        run: python3 -m unittest -v scripts/ci/test_runner_retry.py
       # row K1 of docs/methodology/stage2/20261119-evaluation-campaign: the
       # mutant draw at case set v3's commit, fetched by the hash its record holds
       - name: Campaign K1 (case set v3's draw reproduced)
