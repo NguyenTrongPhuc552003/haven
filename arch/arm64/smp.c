@@ -112,11 +112,15 @@ void hv_arch_delay_us(uint64_t us)
 /* The calling secondary leaves HAVEN: its request word, mailbox and state
  * word are reset (it writes its own state word), then the firmware
  * switches it off. Returns only if the firmware refused. */
+extern void hv_arch_phys_irq_cpu_quiesce(void);
+
 void hv_arch_cpu_off_self(uint32_t cpu)
 {
 	if (cpu == 0U || cpu >= HV_MAX_CPUS)
 		return;
 	hv_arch_cpu_requests_reset(cpu);
+	/* hand back the physical interrupts acknowledged for it (HC-06) */
+	hv_arch_phys_irq_cpu_quiesce();
 	secondary_entry_addrs[cpu] = ~0ULL;
 	__atomic_store_n(&hv_cpu_state[cpu], HV_CPU_OFF, __ATOMIC_RELEASE);
 	__asm__ volatile("dsb ish" ::: "memory");

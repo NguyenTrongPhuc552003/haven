@@ -355,6 +355,40 @@ void hv_arch_phys_irq_cpu_init(void)
 		(void)gic_v3_enable_ppi(cpu, HV_MAINT_PPI);
 }
 
+/*
+ * The CPU that runs this is about to switch off (vCPU CPU_OFF, HC-06):
+ * every physical interrupt HAVEN acknowledged for it and not yet handed
+ * back is deactivated. A list register with HW = 1 links its virtual
+ * interrupt to a physical one that stays active until the guest
+ * deactivates; zeroing the register at the next start would leave the
+ * physical one active for good (a PPI dead on this CPU, an SPI
+ * everywhere). Interrupts still waiting for a list register were
+ * acknowledged too. Then the virtual state is cleared.
+ * Runs with interrupts masked at EL2 (from the PSCI trap).
+ */
+void hv_arch_phys_irq_cpu_quiesce(void)
+{
+	extern uint32_t hv_arch_cpu_id(void);
+	unsigned int n = nr_lrs_hw();
+	uint32_t cpu = hv_arch_cpu_id();
+	hv_u32 id;
+
+	for (unsigned int i = 0; i < n; i++) {
+		uint64_t lr = read_ich_lr(i);
+
+		/* HW [61] set, state [63:62] not invalid, physical INTID
+		 * in [41:32] */
+		if (((lr >> 61U) & 1U) != 0U && (lr >> 62U) != 0U)
+			write_sysreg((lr >> 32U) & 0x3ffU, icc_dir_el1);
+		write_ich_lr(i, 0);
+	}
+	if (cpu < HV_ARCH_IRQ_MAX_CPUS)
+		while (hv_lr_wait_take(&lr_wait[cpu], &id))
+			write_sysreg((uint64_t)id, icc_dir_el1);
+	__asm__ volatile("msr ich_ap0r0_el2, xzr\n\tmsr ich_ap1r0_el2, xzr");
+	isb();
+}
+
 void hv_arch_phys_irq_init(uint32_t smmu_intid)
 {
 	extern void hv_printk(const char *fmt, ...);
