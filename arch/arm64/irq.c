@@ -376,8 +376,9 @@ void hv_arch_phys_irq_cpu_quiesce(void)
 	for (unsigned int i = 0; i < n; i++) {
 		uint64_t lr = read_ich_lr(i);
 
-		/* state [63:62] not invalid, physical INTID in [41:32] */
-		if ((lr & ICH_LR_HW) && (lr >> 62U) != 0U)
+		/* HW [61] set, state [63:62] not invalid, physical INTID
+		 * in [41:32] */
+		if (((lr >> 61U) & 1U) != 0U && (lr >> 62U) != 0U)
 			write_sysreg((lr >> 32U) & 0x3ffU, icc_dir_el1);
 		write_ich_lr(i, 0);
 	}

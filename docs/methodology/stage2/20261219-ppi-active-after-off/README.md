@@ -50,6 +50,19 @@ timer and waits. The control (`--control`) deactivates before CPU_OFF.
 | P4 | control with the change, 3 runs | 3 of 3: `0xc000001b`, unchanged |
 | P5 | CI (every boot; Linux in partition A on 2 and 3 vCPUs with its hotplug test) and the campaign's `linux2`, `linux3` and controls against their baselines | pass; 0 verdict changes |
 
-## Results
+## Results (pull request #295)
 
-To be written after the runs.
+| Row | Result |
+| - | - |
+| P1 | holds: 3 of 3, first life `0xa000001b`, second life `0xb0000000` (with the one run before this record: 4 of 4) [F] |
+| P2 | holds: 3 of 3, second life `0xc000001b` [F] |
+| P3 | holds: 3 of 3, second life `0xc000001b`; again 3 of 3 on each of the two later commits (unsigned shift counts for the quality gate) [F] |
+| P4 | holds: 3 of 3, `0xc000001b` [F] |
+| P5 | holds: CI's boots pass; controls 6 of 6, `linux2` 3 of 3, `linux3` 6 of 6 against their baselines, 0 verdict changes, 0 disagreements (runs 50461217205, 50461218867, 50461220866) [F] |
+
+What the probe does not separate [I]: P3 has both parts of the change.
+On QEMU the deactivation on the way off is enough on its own reading (the
+redistributor keeps its state while the CPU is off, so nothing else clears
+the active bit); the clear at start-up is there for a CPU that goes off
+without the first step, and for hardware whose redistributor may come back
+in any state. Neither part was run alone.
