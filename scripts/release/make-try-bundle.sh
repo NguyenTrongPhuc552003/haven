@@ -17,6 +17,10 @@ OUT=$(mkdir -p "${1:-dist}" && cd "${1:-dist}" && pwd)
 DESC=$(git -C "$REPO" describe --tags --match 'v*' --always --dirty)
 SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git -C "$REPO" log -1 --format=%ct)}
 export SOURCE_DATE_EPOCH
+# the exported tree has no .git: the banner's commit comes from here
+# (20261219-build-identity, B5)
+HAVEN_BUILD_COMMIT=$(git -C "$REPO" rev-parse --short=12 HEAD)
+export HAVEN_BUILD_COMMIT
 NM=$(command -v aarch64-unknown-linux-gnu-nm || command -v aarch64-linux-gnu-nm)
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT

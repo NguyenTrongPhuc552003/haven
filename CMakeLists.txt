@@ -250,7 +250,15 @@ if(HAVEN_ARCH_ARM64)
     # change the image's layout.
     set(_haven_commit "unknown")
     find_program(HAVEN_GIT_EXECUTABLE git)
-    if(HAVEN_GIT_EXECUTABLE)
+    # A tree exported with git archive has no .git: the exporter says which
+    # commit it is (scripts/release/make-try-bundle.sh), as it does for
+    # SOURCE_DATE_EPOCH, so the image equals a checkout build's
+    if(DEFINED ENV{HAVEN_BUILD_COMMIT})
+        if(NOT "$ENV{HAVEN_BUILD_COMMIT}" MATCHES "^[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]+$")
+            message(FATAL_ERROR "HAVEN_BUILD_COMMIT='$ENV{HAVEN_BUILD_COMMIT}' is not a hexadecimal commit")
+        endif()
+        string(SUBSTRING "$ENV{HAVEN_BUILD_COMMIT}" 0 12 _haven_commit)
+    elseif(HAVEN_GIT_EXECUTABLE)
         execute_process(COMMAND ${HAVEN_GIT_EXECUTABLE} rev-parse --short=12 HEAD
                         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
                         OUTPUT_VARIABLE _haven_head OUTPUT_STRIP_TRAILING_WHITESPACE
