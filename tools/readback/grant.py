@@ -82,7 +82,7 @@ def to_v2(v1, level_spis=()):
             perm = _hex(DMA_PERMS[s.get("access", "RW")])
             p["memory-regions"].append({
                 "description": f"DMA window, stream {sid}", "base-address": s["window"]["ipa"],
-                "pages-count": size // PAGE, "attributes": perm, "smmu-id": 0,
+                "pages-count": size // PAGE, "attributes": perm, "smmu-id": int(s.get("smmu", 0)),
                 "stream-ids": [int(sid)], "stream-ids-access-permissions": [perm]})
         spis = []
         for irq, s in gic.get("spis", {}).items():
@@ -166,6 +166,8 @@ def to_v1(v2):
                 perm = perms[i] if i < len(perms) else perms[-1]
                 streams[str(sid)] = {"partition": pid, "window": {"ipa": _hex(ipa), "size": _hex(size)},
                                      "access": dma_inv[_num(perm)]}
+                if r.get("smmu-id", 0):
+                    streams[str(sid)]["smmu"] = r["smmu-id"]  # XC-17; 0 is left implicit
         for r in p.get("device-regions", []):
             for irq in r.get("interrupts", []):
                 if (_num(irq["attributes"]) >> 10) & 0b11 == 0b10:

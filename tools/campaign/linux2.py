@@ -39,12 +39,46 @@ GRANT = os.path.join(REPO, "docs", "methodology", "stage2", "20261119-evaluation
 HOTPLUG = ("HOTPLUG-OFF ok", "HOTPLUG-ON ok")
 KLOG = re.compile(r"^\[\s*[0-9]+\.[0-9]+\]")
 IPA = 0x48000000  # partition A's initramfs (IPA), as run_smp3.py
-# The unchanged setup's demand check (s2/README.md, "M5 baseline"): KDAL's
-# GPIO driver asks for a device the SMP grant does not give partition A.
+# The unchanged setup's demand check (s2/README.md, "M5 baseline"; since
+# KDAL's kdal-demand/2, 20261219-kdal-demand-v2): KDAL's GPIO driver asks
+# for a device the SMP grant does not give partition A, and the timer
+# binding lists the EL1 physical timer, whose PPI is not granted.
 KNOWN_DEMAND = (
     "kdal-gpio@9030000: unmet MMIO demand (0x9030000-0x9031000 not granted to partition 1)",
     "kdal-gpio@9030000: unmet interrupt demand (INTID 39 not granted to partition 1)",
+    "timer: unmet interrupt demand (INTID 30 not granted to partition 1)",
 )
+# What HAVEN gives partition A outside the grant (demand_check --provided):
+# the GIC it emulates (src/platform/qemu-virt/memory.h PART_A_VGICD_IPA,
+# PART_A_VGICR_IPA; include/haven/vgic.h sizes, one GICR frame per vCPU),
+# and the timer PPIs of other exception levels.
+VGICD, VGICD_SIZE, VGICR, VGICR_FRAME = 0x08000000, 0x10000, 0x080a0000, 0x20000
+OTHER_OWNER = {"26": "EL2 physical timer, HAVEN's", "29": "secure physical timer, EL3's"}
+
+
+def provided(n):
+    """haven-provided/1 for partition A with N vCPUs."""
+    return {"format": "haven-provided/1", "partition": 1,
+            "emulated-mmio": [{"name": "GICD (emulated)", "ipa": f"{VGICD:#x}", "size": f"{VGICD_SIZE:#x}"},
+                              {"name": f"GICR, {n} frames (emulated)", "ipa": f"{VGICR:#x}",
+                               "size": f"{n * VGICR_FRAME:#x}"}],
+            "other-owner-interrupts": OTHER_OWNER}
+
+
+def m5(text, grant, n, work):
+    """M5 on one UART log: (verdict, evidence, demand JSON text or None)."""
+    d = demand(text)
+    if d is None:
+        return "error", ["no demand printed (the boot did not reach it)"], None
+    path, ppath = os.path.join(work, "demand.json"), os.path.join(work, "provided.json")
+    with open(path, "w") as f:
+        f.write(d + "\n")
+    with open(ppath, "w") as f:
+        json.dump(provided(n), f, indent=1)
+    r = subprocess.run([sys.executable, os.path.join(REPO, "tools/readback/demand_check.py"), grant, path,
+                        "--partition", "1", "--provided", ppath], capture_output=True, text=True)
+    v, ev = m5_verdict(r.returncode, r.stdout)
+    return v, ev, d
 
 
 def _load(name, path):
@@ -101,7 +135,7 @@ def m5_verdict(rc, output):
     gone = [f for f in KNOWN_DEMAND if f not in found]
     if new or gone:
         return "finding", [f"new: {f}" for f in new] + [f"no longer reported: {f}" for f in gone]
-    return "pass", ["demand as the unchanged setup's (KDAL's GPIO not granted)"]
+    return "pass", ["demand as the unchanged setup's (KDAL's GPIO and the EL1 physical timer not granted)"]
 
 
 def build(src, out, log, n=2):
@@ -150,17 +184,8 @@ def methods(src, cdir, image, kdal, ko, m6_verdict, n=2, grant=GRANT):
     v, ev = m2_verdict(text, n)
     res = {"M2": {"verdict": v, "evidence": ev},
            "M4": {"verdict": "n/a", "evidence": ["partition B's check has no Linux mode; B's start is in M2"]}}
-    d = demand(text)
-    if d is None:
-        res["M5"] = {"verdict": "error", "evidence": ["no demand printed (the boot did not reach it)"]}
-    else:
-        path = os.path.join(cdir, "demand.json")
-        with open(path, "w") as f:
-            f.write(d + "\n")
-        r = subprocess.run([sys.executable, os.path.join(REPO, "tools/readback/demand_check.py"), grant, path,
-                            "--partition", "1"], capture_output=True, text=True)
-        v, ev = m5_verdict(r.returncode, r.stdout)
-        res["M5"] = {"verdict": v, "evidence": ev}
+    v, ev, _ = m5(text, grant, n, cdir)
+    res["M5"] = {"verdict": v, "evidence": ev}
     out = os.path.join(cdir, "m6-linux2")
     log = os.path.join(cdir, "m6-linux2.log")
     start = time.monotonic()

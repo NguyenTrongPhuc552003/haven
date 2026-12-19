@@ -240,6 +240,9 @@ jobs:
           grep -h "DMA grant" build/linux-runs/N*/uart.log || true
       - name: Check the UART logs
         run: python3 scripts/qemu/linux-partition-check.py build/linux-runs
+      # docs/methodology/stage2/20261219-kdal-demand-v2, rows V1 to V4
+      - name: KDAL's demand against the grant (M5)
+        run: python3 scripts/qemu/linux-demand-check.py build/linux-runs
       # Linux's EL1 boot requirements on QEMU's widest CPU model
       # (docs/methodology/stage2/20261213-ci-cpu-max).
       - name: Boot Linux in partition A on -cpu max (2 and 3 vCPUs)

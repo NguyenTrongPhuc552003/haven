@@ -1,0 +1,65 @@
+{
+ "format": "kdal-demand/2",
+ "vocabulary": "FF-A partition manifest binding",
+ "device-regions": [
+  {
+   "description": "interrupt-controller@8000000",
+   "node": "/interrupt-controller@8000000",
+   "base-address": "0x8000000",
+   "pages-count": 16,
+   "attributes": "0x3"
+  },
+  {
+   "description": "interrupt-controller@8000000",
+   "node": "/interrupt-controller@8000000",
+   "region": 1,
+   "base-address": "0x80a0000",
+   "pages-count": 64,
+   "attributes": "0x3"
+  },
+  {
+   "description": "timer",
+   "node": "/timer",
+   "pages-count": 0,
+   "attributes": "0x3",
+   "interrupts": [
+    {
+     "id": 29
+    },
+    {
+     "id": 30
+    },
+    {
+     "id": 27
+    },
+    {
+     "id": 26
+    }
+   ]
+  },
+  {
+   "description": "pl011@9000000",
+   "node": "/pl011@9000000",
+   "base-address": "0x9000000",
+   "pages-count": 1,
+   "attributes": "0x3",
+   "interrupts": [
+    {
+     "id": 33
+    }
+   ]
+  },
+  {
+   "description": "kdal-gpio@9030000",
+   "node": "/kdal-gpio@9030000",
+   "base-address": "0x9030000",
+   "pages-count": 1,
+   "attributes": "0x3",
+   "interrupts": [
+    {
+     "id": 39
+    }
+   ]
+  }
+ ]
+}

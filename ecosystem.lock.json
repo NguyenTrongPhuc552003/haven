@@ -9,7 +9,7 @@
   },
   "kdal": {
     "repository": "NguyenTrongPhuc552003/kdal",
-    "commit": "eb5b89d3e3ff7d2d4e91da113593a0b25d607278"
+    "commit": "e090f67fd5fca7aed15e43cc05a5629616765a42"
   },
   "ci": {
     "runner": "ubuntu-24.04",
