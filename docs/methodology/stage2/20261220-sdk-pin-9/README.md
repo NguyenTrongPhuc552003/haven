@@ -34,3 +34,13 @@ A probe pulled both by digest (run 50514499941, branch
 | P3 | campaign controls, `linux2`, `linux3` against their baselines | 0 verdict changes, 0 disagreements |
 | P4 | KDAL's CI with its SDK pin moved (KUnit in QEMU) | 6 suites, 42 cases pass |
 | P5 | the board kit from `main` after the merge | built and published private, KIT.json naming `linux-6.18-9` |
+
+## Results (pull request #311)
+
+| Row | Result |
+| - | - |
+| P1 | holds: "OK: SDK built from ELMOS 5fc614f, run 9", pulled by digest `484938e3...` (CI 50514699693) [F] |
+| P2 | holds: every CI job passes; both Linux boots print "Linux version 6.18.0" and KDAL's demand [F] |
+| P3 | holds: controls 6 of 6, `linux2` 3 of 3, `linux3` 6 of 6, 0 verdict changes, 0 disagreements (runs 50514697030, 50514698917, 50514700792) [F] |
+| P4 | holds: kdal #78, KUnit 6 suites, 42 cases pass on the run 9 kernel (run 50514712652) [F] |
+| P5 | the board kit job on this pull request built and tried the kit with `linux-6.18-9` (run 50514699655); the private publish follows from `main` [F] |
