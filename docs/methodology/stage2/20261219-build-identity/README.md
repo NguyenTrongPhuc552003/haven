@@ -51,3 +51,27 @@ On the board, `check-serial-sha.py` now reports the banner's commit
 against `KIT.json`; a kit built by `board-kit.yml` from `main` records the
 same commit it builds (`make_kit.py` reads HEAD in that checkout) [I, to be
 seen on the first board log].
+
+## After merge: the try bundle (B5)
+
+**[F]** The first try-release run after the merge (2026-12-19, run
+50466997893, tag `try-20261219.1`) stopped at its own check T2: the
+bundle's `haven.bin` differed from a checkout build's at byte 32574.
+`make-try-bundle.sh` builds from `git archive HEAD`, which has no `.git`,
+so its banner said `Commit: unknown` while the checkout's named the
+commit. B2 compared two checkout builds and did not cover a build from an
+exported tree: the expectation was too narrow, and the change broke T2.
+
+**Fix [P].** CMake takes the commit from the environment
+(`HAVEN_BUILD_COMMIT`, hexadecimal, at least 7 digits, cut to 12) when it
+is set, as `SOURCE_DATE_EPOCH` already is; `make-try-bundle.sh` exports
+it. The campaign's builds from an exported (and mutated) tree keep
+`unknown`: that tree is no commit.
+
+| Row | Check | Expected |
+| - | - | - |
+| B5 | `make-try-bundle.sh`, then a checkout build of the same commit | `haven.bin` byte-identical; the bundle's banner names the commit |
+| B6 | try-release from `main` after the fix | T2 passes; the draft is made |
+
+B5 was run locally before the commit: identical, `Commit:` the commit's
+12 digits [F].
