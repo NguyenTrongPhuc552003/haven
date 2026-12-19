@@ -5,12 +5,16 @@ set -eu
 JOBS=${JOBS:-$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)}
 
 # Probe for available cross-compiler prefix
-for PREFIX in aarch64-unknown-linux-gnu- aarch64-linux-gnu- aarch64-none-elf-; do
-    if command -v "${PREFIX}gcc" >/dev/null 2>&1; then
-        CROSS_COMPILE="$PREFIX"
-        break
-    fi
-done
+# the order cmake/arm64.cmake uses when CROSS_COMPILE is not set (HT-12)
+# (a CROSS_COMPILE already set is used as it is)
+if [ -z "${CROSS_COMPILE:-}" ]; then
+    for PREFIX in aarch64-linux-gnu- aarch64-unknown-linux-gnu- aarch64-elf- aarch64-none-elf-; do
+        if command -v "${PREFIX}gcc" >/dev/null 2>&1; then
+            CROSS_COMPILE="$PREFIX"
+            break
+        fi
+    done
+fi
 
 if [ -z "${CROSS_COMPILE:-}" ]; then
     echo "[build-arm64] ERROR: no aarch64 cross-compiler found"

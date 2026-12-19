@@ -37,4 +37,14 @@ names no script; it stays open until one is found failing.
 
 ## Results
 
-To be written after the runs.
+| Row | Result |
+| - | - |
+| T1 | holds: `CMakeCCompiler.cmake` names `/usr/bin/aarch64-linux-gnu-gcc` [F] |
+| T2 | holds: "CROSS_COMPILE=nonexistent-: nonexistent-gcc not found", exit 1 [F] |
+| T3 | holds: `aarch64-linux-gnu-gcc`; `haven.bin` byte-identical to `main`'s (`cmp`) [F] |
+| T4 | holds: the script says `aarch64-linux-gnu-gcc` and CMake built with it [F] |
+| T5 | pull request CI, written at merge |
+
+Only one cross toolchain is installed where these ran, so the two-toolchain
+case itself was not run; T1 shows that CMake now follows the script's
+choice, which removes it [I].

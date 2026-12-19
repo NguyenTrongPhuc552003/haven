@@ -4,27 +4,35 @@
 set(CMAKE_SYSTEM_NAME      Generic)
 set(CMAKE_SYSTEM_PROCESSOR aarch64)
 
-# Auto-detect cross-compiler.
-# Priority:
-#   1. aarch64-linux-gnu-      - Ubuntu/Debian gcc-aarch64-linux-gnu package (CI default)
-#   2. aarch64-unknown-linux-gnu- - custom Linaro / crosstool-ng toolchain
-#   3. aarch64-elf-            - bare-metal newlib toolchain
-find_program(_CROSS_GCC_PROBE_LINUXGNU  aarch64-linux-gnu-gcc)
-find_program(_CROSS_GCC_PROBE_UNKNOWN   aarch64-unknown-linux-gnu-gcc)
-find_program(_CROSS_GCC_PROBE_ELF       aarch64-elf-gcc)
-
-if(_CROSS_GCC_PROBE_LINUXGNU)
-    set(CROSS_PREFIX aarch64-linux-gnu-)
-elseif(_CROSS_GCC_PROBE_UNKNOWN)
-    set(CROSS_PREFIX aarch64-unknown-linux-gnu-)
-elseif(_CROSS_GCC_PROBE_ELF)
-    set(CROSS_PREFIX aarch64-elf-)
+# The cross-compiler: CROSS_COMPILE from the environment when it is set
+# (scripts/compile/build-arm64.sh passes its choice), else the first found of
+# (the same order as that script; 20261219-toolchain-prefix, HT-12):
+#   1. aarch64-linux-gnu-         - Ubuntu/Debian gcc-aarch64-linux-gnu (CI)
+#   2. aarch64-unknown-linux-gnu- - Linaro / crosstool-ng
+#   3. aarch64-elf-               - Homebrew aarch64-elf-gcc
+#   4. aarch64-none-elf-          - Arm GNU Toolchain (bare metal)
+if(DEFINED ENV{CROSS_COMPILE} AND NOT "$ENV{CROSS_COMPILE}" STREQUAL "")
+    set(CROSS_PREFIX "$ENV{CROSS_COMPILE}")
+    find_program(_CROSS_GCC_PROBE_ENV "${CROSS_PREFIX}gcc")
+    if(NOT _CROSS_GCC_PROBE_ENV)
+        message(FATAL_ERROR "CROSS_COMPILE=${CROSS_PREFIX}: ${CROSS_PREFIX}gcc not found")
+    endif()
 else()
-    message(FATAL_ERROR
-        "No AArch64 cross-compiler found. Install one of:\n"
-        "  Ubuntu/Debian: sudo apt-get install gcc-aarch64-linux-gnu\n"
-        "  Homebrew:      brew install aarch64-elf-gcc\n"
-        "Or set CMAKE_C_COMPILER explicitly.")
+    unset(CROSS_PREFIX)
+    foreach(_prefix aarch64-linux-gnu- aarch64-unknown-linux-gnu- aarch64-elf- aarch64-none-elf-)
+        find_program(_CROSS_GCC_PROBE_${_prefix} "${_prefix}gcc")
+        if(_CROSS_GCC_PROBE_${_prefix})
+            set(CROSS_PREFIX ${_prefix})
+            break()
+        endif()
+    endforeach()
+    if(NOT DEFINED CROSS_PREFIX)
+        message(FATAL_ERROR
+            "No AArch64 cross-compiler found. Install one of:\n"
+            "  Ubuntu/Debian: sudo apt-get install gcc-aarch64-linux-gnu\n"
+            "  Homebrew:      brew install aarch64-elf-gcc\n"
+            "Or set CROSS_COMPILE (for example CROSS_COMPILE=aarch64-none-elf-).")
+    endif()
 endif()
 
 set(CMAKE_C_COMPILER   ${CROSS_PREFIX}gcc)
