@@ -98,9 +98,12 @@
 #define HCR_TWEDEL (UINT64_C(4) << 59) /* TWE Delay: 16 µs */
 #define HCR_TWEDEN (UINT64_C(1) << 63) /* TWE Delay Enable */
 
-/* Haven default HCR_EL2: VM=1, RW=1, IMO=1, FMO=1, AMO=1, TSC=1 */
+/* Haven default HCR_EL2: VM=1, RW=1, IMO=1, FMO=1, AMO=1, TSC=1, and
+ * TIDCP=1: EL1 accesses to IMPLEMENTATION DEFINED registers (op0 3, CRn 11
+ * or 15; on the CIX P1, cluster registers shared by both partitions) trap
+ * to HAVEN, which reads them as zero (20261219-impdef-trap) */
 #define HCR_HAVEN_DEFAULT \
-	(HCR_VM | HCR_RW | HCR_IMO | HCR_FMO | HCR_AMO | HCR_TSC)
+	(HCR_VM | HCR_RW | HCR_IMO | HCR_FMO | HCR_AMO | HCR_TSC | HCR_TIDCP)
 
 /* VTCR_EL2 - Virtualization Translation Control Register */
 #define VTCR_T0SZ(x) ((x) & 0x3f) /* IPA size: T0SZ=25 → 39-bit */

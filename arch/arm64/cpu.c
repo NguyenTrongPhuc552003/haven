@@ -97,6 +97,7 @@ void hv_arch_cpu_init(void)
 	/* HCR_EL2: VM=1 (stage-2 on), RW=1 (EL1 AArch64),
    * IMO/FMO/AMO=1 (route virtual exceptions to EL2),
    * TSC=1 (trap SMC to EL2 so guests can't bypass us),
+   * TIDCP=1 (IMPLEMENTATION DEFINED registers trap to EL2),
    * plus the boot protocol's bits (API and APK with Pointer Authentication). */
 	hcr = HCR_HAVEN_DEFAULT | boot.hcr_set;
 	write_sysreg(hcr, hcr_el2);
