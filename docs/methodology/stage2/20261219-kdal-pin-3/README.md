@@ -15,6 +15,10 @@ KDAL's ioctl type reaches a driver). The board kit's initramfs is KDAL's
 | K2 | the campaign's `linux2` (3 cases) and `linux3` (6 cases) against their baselines | 0 verdict changes, 0 disagreements |
 | K3 | the board kit job on this pull request | passes; the kit's initramfs holds the new init |
 
-## Results
+## Results (pull request #298)
 
-To be written after the runs.
+| Row | Result |
+| - | - |
+| K1 | holds: CI's Linux job passes; M5 pass on 2 and 3 vCPUs with the same baseline [F] |
+| K2 | holds: `linux2` 3 of 3 and `linux3` 6 of 6, 0 verdict changes, 0 disagreements (runs 50465980611, 50465982793) [F] |
+| K3 | holds: the board kit job ran on this pull request (its paths now include `ecosystem.lock.json`), KDAL checked out at `430726e`, initramfs 1359992 bytes, 37 files, `SHA256SUMS` OK, smoke PASS [F] |
