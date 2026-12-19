@@ -44,6 +44,7 @@ struct hv_el1_boot {
 /* HCR_EL2 and HCRX_EL2 bits used by the rows */
 #define HV_HCR_APK (1ULL << 40U)
 #define HV_HCR_API (1ULL << 41U)
+#define HV_HCR_ATA (1ULL << 56U)
 #define HV_HCRX_MSCEN (1ULL << 11U)
 #define HV_HCRX_TCR2EN (1ULL << 14U)
 /* HFGRTR_EL2 / HFGWTR_EL2 negative-polarity bits (1: no trap) */
@@ -69,6 +70,7 @@ struct hv_el1_boot {
 #define HV_ID_MMFR3_TCRX 0U
 #define HV_ID_MMFR3_S1PIE 8U
 #define HV_ID_PFR0_SVE 32U
+#define HV_ID_PFR1_MTE 8U
 #define HV_ID_PFR1_SME 24U
 #define HV_ID_SMFR0_FA64 63U /* a 1-bit field */
 
