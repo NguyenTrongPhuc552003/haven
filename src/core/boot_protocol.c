@@ -53,6 +53,12 @@ void hv_el1_boot_regs(const struct hv_id_regs *id, struct hv_el1_boot *out)
 	if (pauth != 0U)
 		out->hcr_set |= HV_HCR_APK | HV_HCR_API;
 
+	/* FEAT_MTE2 (MTE >= 2): HCR_EL2.ATA, so EL1 and EL0 reach Allocation
+	 * Tags and GCR_EL1, RGSR_EL1 and TFSR*_EL1 do not trap; partition RAM is
+	 * Normal write-back at stage 2 (20261219-mte-row) */
+	if (id_field(id->pfr1, HV_ID_PFR1_MTE) >= 2U)
+		out->hcr_set |= HV_HCR_ATA;
+
 	/* FEAT_HCX: HCRX_EL2 is written (its reset value is UNKNOWN), with
 	 * MOPS's MSCEn and TCR2's TCR2En where present. MCE2 stays 0: MOPS
 	 * exceptions from EL1 go to Linux's own handler (el1_mops); HAVEN never

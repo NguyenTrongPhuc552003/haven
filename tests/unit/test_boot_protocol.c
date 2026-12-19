@@ -111,6 +111,28 @@ static void test_more(void)
 	printf("[PASS] PAuth via GPA3, SME without FA64, S1PIE alone\n");
 }
 
+/* MTE (20261219-mte-row, M5): ATA from FEAT_MTE2 on, not for FEAT_MTE. */
+static void test_mte(void)
+{
+	struct hv_id_regs id = {0};
+	struct hv_el1_boot b;
+
+	id.pfr1 = F(1, 8); /* FEAT_MTE: instructions only, no tags */
+	hv_el1_boot_regs(&id, &b);
+	assert(b.hcr_set == 0U);
+
+	id.pfr1 = F(2, 8); /* FEAT_MTE2 */
+	hv_el1_boot_regs(&id, &b);
+	assert(b.hcr_set == HV_HCR_ATA);
+
+	id.pfr1 = F(3, 8) | F(2, 24); /* FEAT_MTE3 with SME2 */
+	id.isar1 = F(1, 4); /* and Pointer Authentication */
+	hv_el1_boot_regs(&id, &b);
+	assert(b.hcr_set == (HV_HCR_ATA | HV_HCR_API | HV_HCR_APK));
+	assert(b.has_sme);
+	printf("[PASS] MTE: ATA for MTE 2 and 3, not for MTE 1\n");
+}
+
 int main(void)
 {
 	test_none();
@@ -118,5 +140,6 @@ int main(void)
 	test_max();
 	test_hcx_alone();
 	test_more();
+	test_mte();
 	return 0;
 }

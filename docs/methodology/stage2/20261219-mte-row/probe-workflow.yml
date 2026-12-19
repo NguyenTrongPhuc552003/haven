@@ -1,0 +1,40 @@
+# Probe of docs/methodology/stage2/20261219-mte-row (rows M1 to M4).
+# Kept with the record; it runs from a probe branch as
+# .github/workflows/probe-mte.yml and is never merged there.
+name: probe mte row
+
+on:
+  push:
+    branches: [probe-mte-row]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: mte ${{ matrix.mte }} ${{ matrix.variant }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {mte: "on", variant: head}
+          - {mte: "off", variant: head}
+          - {mte: "on", variant: control}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pinned KDAL, SDK kernel, tools and kdal.ko
+        id: lp
+        uses: ./.github/actions/linux-partition
+      - name: The arm64 C library for the probe's /init
+        run: scripts/ci/apt-install.sh libc6-dev-arm64-cross
+      - name: Three boots
+        env:
+          IMAGE: ${{ steps.lp.outputs.image }}
+        run: |
+          python3 docs/methodology/stage2/20261219-mte-row/run_mte.py "$PWD" "$PWD/kdal" \
+            "$IMAGE" "build/mte" "${{ matrix.mte }}" ${{ matrix.variant }} 3
