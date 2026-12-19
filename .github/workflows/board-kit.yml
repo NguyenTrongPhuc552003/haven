@@ -16,6 +16,8 @@ on:
       - boot/efi/**
       - configs/cix-p1/**
       - src/platform/cix-p1/**
+      # the pins choose the kit's kernel, kdal.ko and init
+      - ecosystem.lock.json
   workflow_dispatch:
     inputs:
       publish:
