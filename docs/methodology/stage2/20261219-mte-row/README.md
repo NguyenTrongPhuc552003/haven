@@ -74,3 +74,25 @@ workflow (`probe-workflow.yml`).
 
 At `main` the `control` job of the probe workflow cannot run (the row is
 not there yet) and is expected to stop at its assertion.
+
+## Results (pull request #308)
+
+Probe runs 50508343064 (`main` plus this record, `42c1c75`) and
+50508345916 (the change, `50e6808`), QEMU 8.2.2, 3 boots per job. The
+first attempts (50507831243, 50507877549) did not build the probe's
+`/init`: the runner lacked `libc6-dev-arm64-cross`, now installed by the
+workflow.
+
+| Row | Result |
+| - | - |
+| M1 | holds: `hwcap2_mte=1 prctl=0 mmap=ok match=pass mismatch=no-fault`, Linux "detected: Memory Tagging Extension", HAVEN logged trapped accesses to GCR_EL1, RGSR_EL1, TFSR_EL1 and TFSRE0_EL1; 3 of 3 [F]. MTE fails silently: a store through the wrong tag goes through. The `control` job stopped at its assertion, as expected at `main` |
+| M2 | holds: `hwcap2_mte=1 prctl=0 mmap=ok match=pass mismatch=SEGV_MTESERR`, no MTE register trap; 3 of 3 [F] |
+| M3 | holds except one detail: `hwcap2_mte=0 prctl=-22`, no MTE trap, 3 of 3, but `mmap=ok`, not -22: Linux's mmap drops PROT_MTE when the system has no MTE (`arch_calc_vm_prot_bits`); only mprotect refuses it (`arch_validate_prot`) [F, S, Linux `arch/arm64/include/asm/mman.h`]. The prediction was wrong on that point, not on ATA |
+| M4 | holds: as M1, 3 of 3 [F] |
+| M5 | holds: host tests pass with the new MTE case; CI 50508342698 passes (builds, gate) [F] |
+| M6 | holds: controls 6 of 6, `linux2` 3 of 3, `linux3` 6 of 6 against their baselines, 0 verdict changes, 0 disagreements (runs 50507878771, 50507880842, 50507882603) [F] |
+| M7 | +4 code lines (the row, two defines) [F] |
+
+The finding is closed for MTE. GCS stays a limit (not expected on these
+cores), and whether the CIX P1 reports FEAT_MTE2 is read from its ID
+registers at first light.
