@@ -53,7 +53,7 @@
 #define HCR_TID0 (UINT64_C(1) << 15) /* Trap ID group 0 */
 #define HCR_TID3 (UINT64_C(1) << 18) /* Trap ID group 3 */
 #define HCR_TSC (UINT64_C(1) << 19U) /* Trap SMC */
-#define HCR_TIDCP (UINT64_C(1) << 20) /* Trap IMPLEMENTATION DEFINED */
+#define HCR_TIDCP (UINT64_C(1) << 20U) /* Trap IMPLEMENTATION DEFINED */
 #define HCR_TACR (UINT64_C(1) << 21) /* Trap Auxiliary Control Registers */
 #define HCR_TSW (UINT64_C(1) << 22) /* Trap Set/Way cache ops */
 #define HCR_TPCP (UINT64_C(1) << 23) /* Trap DC CVAP/CVADP */
@@ -98,9 +98,12 @@
 #define HCR_TWEDEL (UINT64_C(4) << 59) /* TWE Delay: 16 µs */
 #define HCR_TWEDEN (UINT64_C(1) << 63) /* TWE Delay Enable */
 
-/* Haven default HCR_EL2: VM=1, RW=1, IMO=1, FMO=1, AMO=1, TSC=1 */
+/* Haven default HCR_EL2: VM=1, RW=1, IMO=1, FMO=1, AMO=1, TSC=1, and
+ * TIDCP=1: EL1 accesses to IMPLEMENTATION DEFINED registers (op0 3, CRn 11
+ * or 15; on the CIX P1, cluster registers shared by both partitions) trap
+ * to HAVEN, which reads them as zero (20261219-impdef-trap) */
 #define HCR_HAVEN_DEFAULT \
-	(HCR_VM | HCR_RW | HCR_IMO | HCR_FMO | HCR_AMO | HCR_TSC)
+	(HCR_VM | HCR_RW | HCR_IMO | HCR_FMO | HCR_AMO | HCR_TSC | HCR_TIDCP)
 
 /* VTCR_EL2 - Virtualization Translation Control Register */
 #define VTCR_T0SZ(x) ((x) & 0x3f) /* IPA size: T0SZ=25 → 39-bit */
