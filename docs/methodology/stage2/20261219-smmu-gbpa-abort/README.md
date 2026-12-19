@@ -39,6 +39,16 @@ changes; if one does, it is a mutant that breaks the SMMU set-up, and the
 change in its M6 is the point of this fix (the hardware would abort the
 DMA), to be reported case by case.
 
-## Results
+## Results (pull request #293)
 
-To be written after the runs.
+| Row | Result |
+| - | - |
+| G1 | holds: read-back on QEMU 8.2.2, `GBPA=0x1000` at `main`, `GBPA=0x101000` (bit 20 set) with the change, SMMU enabled in both; the read-back's three findings (QEMU 8.2.2 has no SMMU stage 2, the grant's PCI rows) are the same on both [F] |
+| G2 | holds: every CI boot passes [F] |
+| G3 | holds: the 21 cases at `main` (probe branch, run 50460525179) and with the change (run 50460526839): 0 verdict changes, 0 finding-line changes. No case left the SMMU disabled. Both runs report the same two disagreements with the old `c4-boot.json` expectations (C2-V3-S9 and C2-W21, M6 expected pass, got finding): they are there at `main` too, so they are not this change's [F] |
+| G4 | holds: controls 6 of 6 against the baseline, 0 verdict changes (run 50461222657) [F] |
+
+The campaign runs used the change's first commit; the next commit only
+moves the disable sequence into `smmu_disable()` (the quality gate's
+100-line limit for `smmu_v3_init`) and makes the shift counts unsigned. G1
+was read again on that commit: `GBPA=0x101000`.
