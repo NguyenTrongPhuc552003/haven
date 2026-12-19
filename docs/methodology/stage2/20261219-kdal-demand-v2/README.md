@@ -50,6 +50,18 @@ grants (`s2/grant-s2-qemu82.json`, `grant-n3.json`) before any run:
 If V1 or V2 differ from the prediction, the prediction is kept here and
 the difference reported in the results.
 
-## Results
+## Results (pull request #292)
 
-To be written after the runs.
+| Row | Result |
+| - | - |
+| V1 | holds as predicted: the five regions, with those bases, sizes and INTIDs (CI job 155698318597; kept as `demand-n2.json`) [F] |
+| V2 | holds: the same, with the GICR region 96 pages (`demand-n3.json`) [F] |
+| V3 | holds: exactly the three findings of the new baseline on both boots (M5 "pass" means the findings equal `KNOWN_DEMAND`) [F] |
+| V4 | holds: M5 pass in CI on 2 and 3 vCPUs [F] |
+| V5 | holds: `linux2` 3 of 3 and `linux3` 6 of 6 against their baselines, 0 verdict changes, 0 finding-line changes, 0 disagreements (runs 50460820179, 50460821903) [F] |
+| V6 | holds: `test_demand_check.py` 12 tests, `test_linux2.py` 15 tests, on Linux and Windows in CI [F] |
+
+The first CI run of the pull request failed its host tests on purpose:
+`test_linux2.py` still held the `kdal-demand/1` log until the report from
+that same run could replace it (commit "test: M5's fixture carries CI's
+kdal-demand/2 report").
