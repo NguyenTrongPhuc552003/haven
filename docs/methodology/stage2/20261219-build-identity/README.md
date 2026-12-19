@@ -38,6 +38,16 @@ is the owner's to publish, not this change's).
 | B3 | `test_board_kit.py`: banner commit equal to `KIT.json`, different, absent | ok; MISMATCH; "no banner" with no failure |
 | B4 | CI boots and the campaign's controls against the baseline | pass; 0 verdict changes |
 
-## Results
+## Results (pull request #297)
 
-To be written after the runs.
+| Row | Result |
+| - | - |
+| B1 | holds: QEMU (`qemu-direct-check.sh`, cortex-a72): `Version: 0.6.2`, `Commit:  52bc20c1d578` (HEAD of that checkout), `Options: platform qemu-virt, profile qemu-direct, partition A vCPUs 1, partition B vCPUs 1, first light off`; the date line unchanged. In CI the commit is the pull request's merge commit (`83a86ecff045`, parents `52bc20c` and `19c5c98`), the commit CI builds [F] |
+| B2 | holds: two builds in two directories, `haven.bin` byte-identical (`cmp`) [F] |
+| B3 | holds: `test_banner_commit` (equal, different, absent, `unknown`) passes with the other 11 board-kit tests [F] |
+| B4 | holds: every CI boot passes; controls 6 of 6 against the baseline, 0 verdict changes (run 50464940128) [F] |
+
+On the board, `check-serial-sha.py` now reports the banner's commit
+against `KIT.json`; a kit built by `board-kit.yml` from `main` records the
+same commit it builds (`make_kit.py` reads HEAD in that checkout) [I, to be
+seen on the first board log].
