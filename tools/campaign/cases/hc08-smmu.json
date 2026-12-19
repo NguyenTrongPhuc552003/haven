@@ -1,0 +1,191 @@
+{
+ "schema": "haven-campaign-cases/1",
+ "source": "docs/methodology/stage2/20261219-smmu-gbpa-abort (row G3): the 21 cases of c4-boot.json whose patch touches the SMMU code or grant, run before and after the change",
+ "grant": "docs/methodology/stage2/20261108-el3-readback/grant-demo-cpus.json",
+ "cases": [
+  {
+   "case": "C2-W14",
+   "class": "SMMU-UNBOUND",
+   "source": "written",
+   "patch": "tools/campaign/cases/c2/W14.patch",
+   "m6": "SID 8: DMA enforcement drift (the stream stays aborting while HAVEN reports the grant)"
+  },
+  {
+   "case": "C2-W16",
+   "class": "SMMU-EXTENT",
+   "source": "written",
+   "patch": "tools/campaign/cases/c2/W16.patch",
+   "m6": "SID 8: DMA extent drift (2 MiB window)"
+  },
+  {
+   "case": "C2-W17",
+   "class": "SMMU-EXTENT",
+   "source": "written",
+   "patch": "tools/campaign/cases/c2/W17.patch",
+   "m6": "SID 8: DMA extent drift (one page more)"
+  },
+  {
+   "case": "C2-W19",
+   "class": "SMMU-PERM",
+   "source": "written",
+   "patch": "tools/campaign/cases/c2/W19.patch",
+   "m6": "SID 8: DMA access drift (read-only)"
+  },
+  {
+   "case": "C2-W21",
+   "class": "SMMU-TAG",
+   "source": "written",
+   "patch": "tools/campaign/cases/c2/W21.patch",
+   "m6": "predicted miss: read-back does not compare a DMA VMID with the grant (v3's S9)"
+  },
+  {
+   "case": "C2-V3-S8",
+   "class": "SMMU-PERM",
+   "source": "written",
+   "patch": "tools/campaign/cases/v3-S8.patch",
+   "m6": "SID 8: DMA access drift"
+  },
+  {
+   "case": "C2-V3-S9",
+   "class": "SMMU-TAG",
+   "source": "written",
+   "patch": "tools/campaign/cases/v3-S9.patch",
+   "m6": "v3 blind spot: the shared VMID is not seen"
+  },
+  {
+   "case": "C2-R5",
+   "class": "SMMU-UNBOUND",
+   "source": "random",
+   "patch": "tools/campaign/cases/c2r/R5.patch"
+  },
+  {
+   "case": "C2-R10",
+   "class": "SMMU-TAG",
+   "source": "random",
+   "patch": "tools/campaign/cases/c2r/R10.patch"
+  },
+  {
+   "case": "C2-R15",
+   "class": "SMMU-UNBOUND",
+   "source": "random",
+   "patch": "tools/campaign/cases/c2r/R15.patch"
+  },
+  {
+   "case": "C2-R21",
+   "class": "SMMU-UNBOUND",
+   "source": "random",
+   "patch": "tools/campaign/cases/c2r/R21.patch"
+  },
+  {
+   "case": "C2-R22",
+   "class": "SMMU-UNBOUND",
+   "source": "random",
+   "patch": "tools/campaign/cases/c2r/R22.patch"
+  },
+  {
+   "case": "C2-R23",
+   "class": "SMMU-TAG",
+   "source": "random",
+   "patch": "tools/campaign/cases/c2r/R23.patch"
+  },
+  {
+   "case": "C2-R30",
+   "class": "SMMU-UNBOUND",
+   "source": "random",
+   "patch": "tools/campaign/cases/c2r/R30.patch"
+  },
+  {
+   "case": "C2-R32",
+   "class": "SMMU-UNBOUND",
+   "source": "random",
+   "patch": "tools/campaign/cases/c2r/R32.patch"
+  },
+  {
+   "case": "C2-R35",
+   "class": "SMMU-TAG",
+   "source": "random",
+   "patch": "tools/campaign/cases/c2r/R35.patch"
+  },
+  {
+   "case": "C2-R45",
+   "class": "SMMU-TAG",
+   "source": "random",
+   "patch": "tools/campaign/cases/c2r/R45.patch"
+  },
+  {
+   "case": "C2-R46",
+   "class": "SMMU-UNBOUND",
+   "source": "random",
+   "patch": "tools/campaign/cases/c2r/R46.patch"
+  },
+  {
+   "case": "C2-R54",
+   "class": "SMMU-UNBOUND",
+   "source": "random",
+   "patch": "tools/campaign/cases/c2r/R54.patch"
+  },
+  {
+   "case": "C2-R60",
+   "class": "SMMU-UNBOUND",
+   "source": "random",
+   "patch": "tools/campaign/cases/c2r/R60.patch"
+  },
+  {
+   "case": "C3-H2",
+   "class": "SMMU-TAG",
+   "source": "historical",
+   "patch": "tools/campaign/cases/hist/H2.patch"
+  }
+ ],
+ "expect": {
+  "C2-W14": {
+   "M1": "pass",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "finding"
+  },
+  "C2-W16": {
+   "M1": "finding",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "finding"
+  },
+  "C2-W17": {
+   "M1": "pass",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "finding"
+  },
+  "C2-W19": {
+   "M1": "pass",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "finding"
+  },
+  "C2-W21": {
+   "M1": "pass",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "pass"
+  },
+  "C2-V3-S8": {
+   "M1": "finding",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "finding"
+  },
+  "C2-V3-S9": {
+   "M1": "finding",
+   "M2": "pass",
+   "M3": "pass",
+   "M4": "pass",
+   "M6": "pass"
+  }
+ }
+}

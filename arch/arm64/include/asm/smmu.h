@@ -91,6 +91,12 @@
 #define CR0_VMW (1U << 6) /* Virtual Machine Watchdog */
 #define CR0_TRANSLATIONEN (CR0_SMMU_ENABLE)
 
+/* SMMU_GBPA: what happens to incoming transactions while SMMUEN = 0.
+ * ABORT [20] aborts them instead of letting them bypass; a write takes
+ * effect when UPDATE [31], written as 1, reads back 0 (SMMUv3 6.3.14). */
+#define GBPA_UPDATE (1U << 31U)
+#define GBPA_ABORT (1U << 20U)
+
 /* SMMU_CR1 fields: cacheability and shareability of the SMMU's own accesses
  * to its queues and to the stream table and translation tables.  Layout as in
  * Linux drivers/iommu/arm/arm-smmu-v3/arm-smmu-v3.h (CR1_TABLE_SH [11:10],
@@ -314,6 +320,37 @@ static inline int smmu_wait_cr0ack(uintptr_t base, uint32_t cr0_val)
 {
 	for (uint32_t spin = 0; spin < SMMU_POLL_LIMIT; spin++) {
 		if (smmu_read32(base, SMMU_CR0ACK) == cr0_val)
+			return 0;
+		__asm__ volatile("yield");
+	}
+	return -1;
+}
+
+/*
+ * Make transactions abort while the SMMU is disabled (HC-08): firmware or a
+ * previous kernel may leave a device doing DMA, and with SMMUEN = 0 and
+ * GBPA.ABORT = 0 it would reach any physical address. Waits for a pending
+ * update, writes ABORT with UPDATE, waits for UPDATE to clear.
+ * Returns 0, or -1 when UPDATE never clears.
+ */
+static inline int smmu_gbpa_abort(uintptr_t base)
+{
+	uint32_t gbpa = 0;
+	uint32_t spin;
+
+	for (spin = 0; spin < SMMU_POLL_LIMIT; spin++) {
+		gbpa = smmu_read32(base, SMMU_GBPA);
+		if (!(gbpa & GBPA_UPDATE))
+			break;
+		__asm__ volatile("yield");
+	}
+	if (spin == SMMU_POLL_LIMIT)
+		return -1;
+	if (gbpa & GBPA_ABORT)
+		return 0;
+	smmu_write32(base, SMMU_GBPA, gbpa | GBPA_ABORT | GBPA_UPDATE);
+	for (spin = 0; spin < SMMU_POLL_LIMIT; spin++) {
+		if (!(smmu_read32(base, SMMU_GBPA) & GBPA_UPDATE))
 			return 0;
 		__asm__ volatile("yield");
 	}
