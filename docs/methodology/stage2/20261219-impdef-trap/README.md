@@ -91,3 +91,18 @@ checked if it ever matters]).
 
 Reproduce: `python3 run_probe.py HAVEN_REPO OUT_DIR 3` (needs QEMU,
 `aarch64-linux-gnu` binutils and the HAVEN build tools).
+
+## Results (pull request #307)
+
+| Row | Result |
+| - | - |
+| I1 | holds: at `main` (`6c96863`) the probe read `L2CTLR_EL1=0x0000000003000000 CBAR_EL1=0x0000000008000000 CPUECTLR_EL1=0x0`, no trapped-register line, 3 of 3 [F] |
+| I2 | holds: `L2CTLR_EL1=0x0 CBAR_EL1=0x0 CPUECTLR_EL1=0x0`; "trapped system register access" ISS=0x346c21, 0x307c47, 0x327c65 (reads as zero) and 0x327c64 (write ignored), 3 of 3 [F, local, QEMU 8.2.2] |
+| I3 | holds after one fix: the first CI run (50507640170) failed the quality gate on two new MAJOR findings, `HCR_TIDCP` shifted by a signed 20 and an unused import in `run_probe.py`; fixed at `f57fde5` (20U, import removed), CI 50508355601 passes [F] |
+| I4 | holds: CI's Linux job at `f57fde5` prints no trapped-register line at all [F]; the R1 bundle and try bundle tests run on `main` after the merge |
+| I5 | holds: controls 6 of 6, `linux2` 3 of 3, `linux3` 6 of 6 against their baselines, 0 verdict changes, 0 disagreements (runs 50507622858, 50507624939, 50507626863) [F] |
+| I6 | one term added to `HCR_HAVEN_DEFAULT` (0 net code lines; the +1 to +5 range overestimated) [F] |
+
+The finding is closed for EL1 on QEMU; on the board the same trap covers
+the DSU cluster registers if the firmware is the one examined above,
+which first light confirms (gate G3).
