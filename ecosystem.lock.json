@@ -2,10 +2,10 @@
   "schema": "haven-ecosystem-lock/1",
   "elmos_sdk": {
     "package": "ghcr.io/nguyentrongphuc552003/elmos-sdk",
-    "tag": "linux-6.18-5",
-    "digest": "sha256:cea68ea3dc184f408c9462142f69a2ac6253dc9c5f9add1627afa64fc093cf74",
-    "elmos_commit": "8ae143705c0ce083499cb0ef3d0808893c73a104",
-    "run": 5
+    "tag": "linux-6.18-9",
+    "digest": "sha256:484938e3370a0bbe90dbb4cc5ccf3c07bbf217ca0e5b0638fc633b5b01512253",
+    "elmos_commit": "5fc614f26486cac021d1344ecbec6a4b0efca755",
+    "run": 9
   },
   "kdal": {
     "repository": "NguyenTrongPhuc552003/kdal",
