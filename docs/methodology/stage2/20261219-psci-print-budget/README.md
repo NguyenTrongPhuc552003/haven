@@ -37,6 +37,11 @@ boot logs]: their lines do not change.
 | F3 | the HC-06 probe (`20261219-ppi-active-after-off`) with the change | its PSCI lines as before: second life `0xc000001b`, 3 of 3 |
 | F4 | CI boots; the campaign's controls, `linux2` and `linux3` against their baselines | pass; 0 verdict changes |
 
-## Results
+## Results (pull request #303)
 
-To be written after the runs.
+| Row | Result |
+| - | - |
+| F1 | holds: 5001 full lines, 332217 bytes, at `main` (the run before this record) [F] |
+| F2 | holds: 65 full lines (64 PSCI_VERSION and SYSTEM_OFF), 4 summary lines ("cpu=0: 1024 more calls not printed, last PSCI_VERSION -> 0x10000"), 6178 bytes, 1.0 s to SYSTEM_OFF against 2.0 s [F] |
+| F3 | holds: the HC-06 probe, second life `0xc000001b` in 3 of 3 [F] |
+| F4 | holds: CI passes (host tests on Linux and Windows, every boot); controls 6 of 6, `linux2` 3 of 3, `linux3` 6 of 6 against their baselines, 0 verdict changes, 0 disagreements (runs 50497093945, 50497095803, 50497097839) [F] |
