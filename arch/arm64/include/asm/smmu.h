@@ -94,8 +94,8 @@
 /* SMMU_GBPA: what happens to incoming transactions while SMMUEN = 0.
  * ABORT [20] aborts them instead of letting them bypass; a write takes
  * effect when UPDATE [31], written as 1, reads back 0 (SMMUv3 6.3.14). */
-#define GBPA_UPDATE (1U << 31)
-#define GBPA_ABORT (1U << 20)
+#define GBPA_UPDATE (1U << 31U)
+#define GBPA_ABORT (1U << 20U)
 
 /* SMMU_CR1 fields: cacheability and shareability of the SMMU's own accesses
  * to its queues and to the stream table and translation tables.  Layout as in

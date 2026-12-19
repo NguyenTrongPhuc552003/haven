@@ -250,6 +250,17 @@ static hv_status_t smmu_invalidate_ste(uint32_t sid, uint32_t old_vmid,
  * Public API
  * ----------------------------------------------------------------------- */
 
+/* SMMUEN, the queues and translation off, with transactions aborted
+ * (GBPA.ABORT) rather than bypassed while it is off (HC-08). 0, or -1 when
+ * the SMMU does not acknowledge. */
+static int smmu_disable(uintptr_t base)
+{
+	if (smmu_gbpa_abort(base) != 0)
+		return -1;
+	smmu_write32(base, SMMU_CR0, 0);
+	return smmu_wait_cr0ack(base, 0);
+}
+
 /*
  * smmu_v3_init - initialize the SMMUv3: stream table, command queue, enable.
  *
@@ -296,13 +307,8 @@ hv_status_t smmu_v3_init(uintptr_t base, uint32_t nr_streams)
 	if (cmdqs < SMMU_CMDQ_LOG2)
 		return HV_ENOTSUP;
 
-	/* Transactions abort, not bypass, while the SMMU is off (HC-08) */
-	if (smmu_gbpa_abort(base) != 0)
-		return HV_EIO;
-
 	/* Disable SMMU (translation and queues) while configuring */
-	smmu_write32(base, SMMU_CR0, 0);
-	if (smmu_wait_cr0ack(base, 0) != 0)
+	if (smmu_disable(base) != 0)
 		return HV_EIO;
 
 	/* Initialize all STEs to ABORT */
