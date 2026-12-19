@@ -10,7 +10,6 @@ Builds HAVEN_REPO, runs the probe RUNS times (default 3) and prints the
 probe's line and HAVEN's trapped-register lines per run.
 """
 import os
-import re
 import shutil
 import subprocess
 import sys

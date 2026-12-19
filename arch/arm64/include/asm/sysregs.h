@@ -53,7 +53,7 @@
 #define HCR_TID0 (UINT64_C(1) << 15) /* Trap ID group 0 */
 #define HCR_TID3 (UINT64_C(1) << 18) /* Trap ID group 3 */
 #define HCR_TSC (UINT64_C(1) << 19U) /* Trap SMC */
-#define HCR_TIDCP (UINT64_C(1) << 20) /* Trap IMPLEMENTATION DEFINED */
+#define HCR_TIDCP (UINT64_C(1) << 20U) /* Trap IMPLEMENTATION DEFINED */
 #define HCR_TACR (UINT64_C(1) << 21) /* Trap Auxiliary Control Registers */
 #define HCR_TSW (UINT64_C(1) << 22) /* Trap Set/Way cache ops */
 #define HCR_TPCP (UINT64_C(1) << 23) /* Trap DC CVAP/CVADP */
