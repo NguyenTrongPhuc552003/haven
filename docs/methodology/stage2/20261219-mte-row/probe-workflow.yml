@@ -30,6 +30,8 @@ jobs:
       - name: Pinned KDAL, SDK kernel, tools and kdal.ko
         id: lp
         uses: ./.github/actions/linux-partition
+      - name: The arm64 C library for the probe's /init
+        run: scripts/ci/apt-install.sh libc6-dev-arm64-cross
       - name: Three boots
         env:
           IMAGE: ${{ steps.lp.outputs.image }}
