@@ -73,6 +73,27 @@ static int sysreg_log_claim(hv_u32 key, int *full)
 	return 0;
 }
 
+/* The trapped access's log line, the first time its register and direction
+ * come; or the one line saying the table is full. */
+static void sysreg_log(hv_u32 iss, int read, hv_u32 cpu)
+{
+	int full = 0;
+
+	if (!hv_printk)
+		return;
+	if (sysreg_log_claim(iss & SYSREG_LOG_MASK, &full) != 0)
+		hv_printk("HAVEN: trapped system register access "
+			  "ISS=0x%x (%s) cpu=%u\n",
+			  (unsigned)iss,
+			  read ? "reads as zero" : "write ignored",
+			  (unsigned)cpu);
+	else if (full != 0)
+		hv_printk("HAVEN: trapped system register access "
+			  "ISS=0x%x cpu=%u; later new registers are "
+			  "not printed\n",
+			  (unsigned)iss, (unsigned)cpu);
+}
+
 void hv_handle_sysreg_trap(hv_u64 esr, hv_u64 *frame, hv_u32 cpu)
 {
 	hv_u32 iss = (hv_u32)(esr & 0x1FFFFFFU);
@@ -121,20 +142,7 @@ void hv_handle_sysreg_trap(hv_u64 esr, hv_u64 *frame, hv_u32 cpu)
 	} else {
 		if (read)
 			hv_frame_set(frame, rt, 0U);
-		int full = 0;
-
-		if (sysreg_log_claim(iss & SYSREG_LOG_MASK, &full) != 0 &&
-		    hv_printk)
-			hv_printk("HAVEN: trapped system register access "
-				  "ISS=0x%x (%s) cpu=%u\n",
-				  (unsigned)iss,
-				  read ? "reads as zero" : "write ignored",
-				  (unsigned)cpu);
-		else if (full != 0 && hv_printk)
-			hv_printk("HAVEN: trapped system register access "
-				  "ISS=0x%x cpu=%u; later new registers are "
-				  "not printed\n",
-				  (unsigned)iss, (unsigned)cpu);
+		sysreg_log(iss, read, cpu);
 	}
 	frame[HV_FRAME_ELR] += 4ULL;
 }
