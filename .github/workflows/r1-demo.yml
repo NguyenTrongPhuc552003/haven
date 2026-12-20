@@ -18,7 +18,7 @@ on:
       try-tag:
         description: The published try release for scenes A to C
         required: true
-        default: try-20261219.2
+        default: try-20261220.1
 
 permissions:
   contents: read
