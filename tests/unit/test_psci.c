@@ -183,11 +183,13 @@ static void test_vcpu0_stays_on(void)
 	assert(vcall(&v, 0x80000001ULL, HV_PSCI_MIGRATE_INFO_TYPE, 0, 0, &a,
 		     &idx) == HV_PSCI_TOS_UP_NOT_MIGRATE &&
 	       a == HV_PSCI_RESUME);
+	/* vCPU 0's affinity only: Linux rejects RES1 bit 31
+	 * (20261220-up-cpu-mpidr, U4) */
 	assert(vcall(&v, 0x80000001ULL, HV_PSCI_MIGRATE_INFO_UP_CPU_64, 0, 0,
-		     &a, &idx) == 0x80000000ULL &&
+		     &a, &idx) == 0x0ULL &&
 	       a == HV_PSCI_RESUME);
 	assert(vcall(&v, 0x80000001ULL, HV_PSCI_MIGRATE_INFO_UP_CPU_32, 0, 0,
-		     &a, &idx) == 0x80000000ULL);
+		     &a, &idx) == 0x0ULL);
 	assert(code(vcall(&v, 0x80000000ULL, HV_PSCI_CPU_OFF, 0, 0, &a,
 			  &idx)) == HV_PSCI_DENIED);
 	assert(a == HV_PSCI_RESUME && v.state[0] == HV_VCPU_ON);
