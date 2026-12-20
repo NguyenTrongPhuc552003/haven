@@ -164,7 +164,7 @@ hv_psci_action_t hv_psci_call_vcpus(const hv_u64 x[4], hv_u64 mpidr,
 	case HV_PSCI_MIGRATE_INFO_UP_CPU_64:
 		if (v->count < 2U)
 			return hv_psci_call(x, mpidr, ret);
-		*ret = v->mpidr[0];
+		*ret = v->mpidr[0] & HV_PSCI_MPIDR_AFF_MASK;
 		return HV_PSCI_RESUME;
 	case HV_PSCI_CPU_OFF:
 		i = vcpu_index(v, mpidr);
