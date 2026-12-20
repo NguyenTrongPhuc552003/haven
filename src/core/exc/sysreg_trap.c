@@ -22,7 +22,7 @@ extern void hv_arch_post_virtual_sgi(uint32_t cpu, uint32_t intid)
  * CRm [4:1], read [0]. ICC_SGI1R_EL1 (3, 0, C12, C11, 5) writes trap
  * because HCR_EL2.IMO is set: a self-targeted SGI is injected as a
  * virtual SGI (one vCPU). Anything else reads as zero and ignores
- * writes, logged a few times. */
+ * writes, logged once per register and direction. */
 #define SYSREG_KEY(op0, op1, crn, crm, op2)              \
 	(((hv_u32)(op0) << 20) | ((hv_u32)(op2) << 17) | \
 	 ((hv_u32)(op1) << 14) | ((hv_u32)(crn) << 10) | ((hv_u32)(crm) << 1))
@@ -45,9 +45,36 @@ void hv_vgic_deliver_sgis(const struct hv_vgic *here, const struct hv_vgic *t,
 	}
 }
 
+/* One line per register and direction (the ISS without Rt), for the first
+ * HV_SYSREG_LOG_KEYS of them, so one register hammered does not hide the
+ * others; claimed lock-free across CPUs (R2-H2, 20261220-r2-el2-minors). */
+#define HV_SYSREG_LOG_KEYS 16U
+#define SYSREG_LOG_MASK (SYSREG_KEY_MASK | 1U)
+static hv_u32 sysreg_logged[HV_SYSREG_LOG_KEYS];
+static hv_u32 sysreg_log_full;
+
+/* 1 if this key is new and the caller should print it, else 0; sets
+ * *full once when the table first turns a new key away. */
+static int sysreg_log_claim(hv_u32 key, int *full)
+{
+	for (hv_u32 i = 0U; i < HV_SYSREG_LOG_KEYS; i++) {
+		hv_u32 seen =
+			__atomic_load_n(&sysreg_logged[i], __ATOMIC_RELAXED);
+
+		if (seen == 0U && __atomic_compare_exchange_n(
+					  &sysreg_logged[i], &seen, key, 0,
+					  __ATOMIC_RELAXED, __ATOMIC_RELAXED))
+			return 1;
+		if (seen == key)
+			return 0;
+	}
+	*full = __atomic_exchange_n(&sysreg_log_full, 1U, __ATOMIC_RELAXED) ==
+		0U;
+	return 0;
+}
+
 void hv_handle_sysreg_trap(hv_u64 esr, hv_u64 *frame, hv_u32 cpu)
 {
-	static unsigned logged;
 	hv_u32 iss = (hv_u32)(esr & 0x1FFFFFFU);
 	hv_u32 rt = (iss >> 5) & 0x1FU;
 	int read = (int)(iss & 1U);
@@ -94,14 +121,20 @@ void hv_handle_sysreg_trap(hv_u64 esr, hv_u64 *frame, hv_u32 cpu)
 	} else {
 		if (read)
 			hv_frame_set(frame, rt, 0U);
-		if (logged < 4U && hv_printk) {
-			logged++;
+		int full = 0;
+
+		if (sysreg_log_claim(iss & SYSREG_LOG_MASK, &full) != 0 &&
+		    hv_printk)
 			hv_printk("HAVEN: trapped system register access "
 				  "ISS=0x%x (%s) cpu=%u\n",
 				  (unsigned)iss,
 				  read ? "reads as zero" : "write ignored",
 				  (unsigned)cpu);
-		}
+		else if (full != 0 && hv_printk)
+			hv_printk("HAVEN: trapped system register access "
+				  "ISS=0x%x cpu=%u; later new registers are "
+				  "not printed\n",
+				  (unsigned)iss, (unsigned)cpu);
 	}
 	frame[HV_FRAME_ELR] += 4ULL;
 }

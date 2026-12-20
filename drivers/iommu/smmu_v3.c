@@ -304,8 +304,11 @@ hv_status_t smmu_v3_init(uintptr_t base, uint32_t nr_streams)
 	smmu.s2 = (smmu_read32(base, SMMU_IDR0) & IDR0_S2P) != 0;
 	cmdqs = (smmu_read32(base, SMMU_IDR1) & IDR1_CMDQS_MASK) >>
 		IDR1_CMDQS_SHIFT;
-	if (cmdqs < SMMU_CMDQ_LOG2)
+	if (cmdqs < SMMU_CMDQ_LOG2) {
+		/* aborted, not bypassed, while HAVEN stops (R2-H6) */
+		(void)smmu_gbpa_abort(base);
 		return HV_ENOTSUP;
+	}
 
 	/* Disable SMMU (translation and queues) while configuring */
 	if (smmu_disable(base) != 0)

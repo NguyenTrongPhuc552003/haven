@@ -102,15 +102,28 @@ static void test_read_as_zero(void)
 	printf("[PASS] unhandled registers read as zero, writes ignored\n");
 }
 
+/* R2-H2 (20261220-r2-el2-minors): one line per register and direction,
+ * for 16 of them, then one line saying later ones are not printed. */
 static void test_log_cap(void)
 {
 	int i;
 
-	/* two logged above; eight more accesses log only two more */
+	/* PMR read and write logged above; more of them, through another
+	 * register too, log nothing */
 	for (i = 0; i < 8; i++)
-		hv_handle_sysreg_trap(esr(3, 0, 4, 6, 0, 3, 1), frame, 0);
-	assert(printk_calls == 4);
-	printf("[PASS] log stops after four accesses\n");
+		hv_handle_sysreg_trap(esr(3, 0, 4, 6, 0, i, i & 1), frame, 0);
+	assert(printk_calls == 2);
+	/* 14 more registers (S3_1_C15_Ck_0): 16 lines in all */
+	for (i = 0; i < 14; i++)
+		hv_handle_sysreg_trap(esr(3, 1, 15, i, 0, 2, 1), frame, 0);
+	assert(printk_calls == 16);
+	/* the 17th register: the one "not printed" line; the 18th: none */
+	hv_handle_sysreg_trap(esr(3, 1, 15, 14, 0, 2, 1), frame, 0);
+	assert(printk_calls == 17);
+	hv_handle_sysreg_trap(esr(3, 1, 15, 15, 0, 2, 1), frame, 0);
+	hv_handle_sysreg_trap(esr(3, 1, 15, 0, 0, 2, 1), frame, 0);
+	assert(printk_calls == 17);
+	printf("[PASS] one log line per register and direction, 16 at most\n");
 }
 
 /* SMP0: vCPU on CPU 0 (Aff0 0) sends SGI 2 to its peer on CPU 1 (Aff0 1). */

@@ -419,9 +419,11 @@ static void psci_print(hv_u32 cpu, const hv_u64 *x, hv_u64 ret)
 
 	if (!hv_printk)
 		return;
-	/* the end of a partition comes once: always said */
-	if (psci_printed[i] < HV_PSCI_PRINT_FULL ||
-	    fid == HV_PSCI_SYSTEM_OFF || fid == HV_PSCI_SYSTEM_RESET) {
+	/* the end of a partition comes once, and calls that change which CPUs
+	 * run are hot-plug evidence: always said (R2-H5) */
+	if (psci_printed[i] < HV_PSCI_PRINT_FULL || fid == HV_PSCI_SYSTEM_OFF ||
+	    fid == HV_PSCI_SYSTEM_RESET || fid == HV_PSCI_CPU_ON_32 ||
+	    fid == HV_PSCI_CPU_ON_64 || fid == HV_PSCI_CPU_OFF) {
 		psci_printed[i]++;
 		hv_printk("HAVEN: PSCI %s fid=0x%lx x1=0x%lx -> 0x%lx cpu=%u\n",
 			  hv_psci_name(fid), (unsigned long)x[0],
