@@ -16,7 +16,7 @@ import re
 import sys
 
 LOAD = re.compile(r"haven-boot: load (\S+) at 0x[0-9a-fA-F]+ size 0x([0-9a-fA-F]+) sha256 ([0-9a-fA-F]{64})")
-COMMIT = re.compile(r"^\s*Commit:\s+([0-9a-f]+|unknown)\s*$", re.M)
+COMMIT = re.compile(r"^\s*Commit:\s+([0-9a-f]+(?:-dirty)?|unknown)\s*$", re.M)
 
 
 def check_commit(text, kit):
@@ -26,6 +26,8 @@ def check_commit(text, kit):
     if not found:
         return "unknown  HAVEN banner: no Commit line in the log", 0
     got = found[-1]
+    if got.endswith("-dirty"):  # built from a modified tree (R2-H4)
+        return f"MISMATCH HAVEN banner: commit {got}, built from a modified tree", 1
     if got != "unknown" and want.startswith(got) and len(got) >= 7:
         return f"ok       HAVEN banner: commit {got} = kit's haven_commit", 0
     return f"MISMATCH HAVEN banner: commit {got}, kit's haven_commit {want[:12] or 'absent'}", 1

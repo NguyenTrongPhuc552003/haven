@@ -98,6 +98,10 @@ class SerialSha(unittest.TestCase):
         self.assertTrue(other[0].startswith("MISMATCH"))
         self.assertEqual(none, ("unknown  HAVEN banner: no Commit line in the log", 0))
         self.assertEqual(check_serial_sha.check_commit("  Commit:  unknown\n", kit)[1], 1)
+        # 20261220-r2-build-ci, B2: a modified tree's build never matches
+        dirty = check_serial_sha.check_commit("  Commit:  52bc20c1d578-dirty\n", kit)
+        self.assertEqual(dirty[1], 1)
+        self.assertTrue(dirty[0].startswith("MISMATCH"))
 
 
 if __name__ == "__main__":
