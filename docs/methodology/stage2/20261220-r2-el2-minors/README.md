@@ -53,3 +53,15 @@ vCPUs, cortex-a72.
 | G1 | R2-H6 | read only: QEMU's SMMU has a large enough command queue, so the path does not run [F, read] |
 | G2 | the probes of `20261219-impdef-trap` (I2) and `20261219-psci-print-budget` (F2) with the change | I2 still four lines (four distinct register and direction pairs); F2 unchanged (its flood has no CPU_ON or CPU_OFF) |
 | G3 | host tests, builds, quality gate, CI, campaign controls, `linux2`, `linux3` | pass; 0 verdict changes |
+
+## Results (pull request #314)
+
+| Row | Result |
+| - | - |
+| L1 | holds: at `main`, four lines, all ISS 0x346c21 [F, local, 1 run before the record] |
+| L2 | holds: six lines, 0x346c21, 0x307c45, 0x347c65, 0x366c81, 0x367ca5 (reads as zero), 0x366c80 (write ignored), 3 of 3 [F, local] |
+| P1 | holds: at `main`, 64 PSCI_VERSION lines, then only SYSTEM_OFF [F, local] |
+| P2 | holds: 64 PSCI_VERSION lines, then CPU_ON (x1=0x7, -2), CPU_OFF (-3, denied) and SYSTEM_OFF, 3 of 3 [F, local] |
+| G1 | as stated: read only [F, read] |
+| G2 | holds: `20261219-impdef-trap`'s probe still prints four lines (I2); `20261219-psci-print-budget`'s flood still 65 full and 4 summary lines, 6178 bytes (F2) [F, local] |
+| G3 | holds after one fix: the first CI run (50651245746) failed the quality gate on `hv_handle_sysreg_trap`'s complexity (17) and `smmu_v3_init`'s length (101); the log line and the command-queue check moved to their own functions. Campaigns at the first commit: controls 6 of 6, `linux2` 3 of 3, `linux3` 6 of 6, 0 verdict changes (runs 50651243336, 50651245367, 50651247590); the split is mechanical, and host tests and L2 were rerun on it [F] |
