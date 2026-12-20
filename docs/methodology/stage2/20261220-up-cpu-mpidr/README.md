@@ -45,3 +45,16 @@ Probe: `run_hotplug.py` from `probe-workflow.yml`, the pinned SDK kernel,
 
 At `main` the `control` job cannot run (the masked line is not there yet)
 and is expected to stop at its assertion.
+
+## Results (pull request #313)
+
+Probe runs 50650645139 (`main` plus this record) and 50650671531 (the
+change), 3 boots per job.
+
+| Row | Result |
+| - | - |
+| U1 | holds: "psci: MIGRATE_INFO_UP_CPU reported invalid physical ID (0x80000000)"; taking CPU 0 off ends in "kernel BUG at arch/arm64/kernel/smp.c:385!" and "Kernel panic - not syncing: Attempted to kill the idle task!", no HOTPLUG-PROBE line; 3 of 3 [F]. The `control` job stopped at its assertion, as expected |
+| U2 | holds with one detail: "psci: Trusted OS resident on physical CPU 0x0"; `cpu1_off=0 cpu1_on=0`; no crash; 3 of 3. `cpu0_off=-2` (ENOENT), not -1: with a resident Trusted OS, `cpu_psci_cpu_can_disable()` is false, so Linux gives CPU 0 no `online` file at all (`setup.c`: `hotpluggable = cpu_can_disable()`) [F; S, Linux 6.6] |
+| U3 | holds: as U1, 3 of 3 [F] |
+| U4 | holds: `test_psci` passes wanting 0x0; CI 50650675494 passes (builds, gate) [F] |
+| U5 | holds: controls 6 of 6, `linux2` 3 of 3, `linux3` 6 of 6, 0 verdict changes (runs 50650673104, 50650675321, 50650677738) [F] |
