@@ -126,7 +126,7 @@ def main():
                 break
             if not seed and jumped_at:
                 status = pbc.read_status(m, status_pa)
-                if status["stage"] == 5 and "PARTITION_A: IRQ test done" in log:
+                if status["stage"] == 5 and pbc.find_marker(log)[0]:
                     break
             time.sleep(0.25)
         time.sleep(0.5)
@@ -162,9 +162,9 @@ def main():
                        pc is not None and park <= pc < park + 8))
     else:
         checks.append(("U5 HAVEN started after the jump", -1 < pos("haven-boot: jump") < pos("Haven hypervisor starting")))
-        for s in ("Hello from partition A", "Denied stage-2 violation", "PARTITION_A: Post-fault check OK",
-                  "PARTITION_A: IRQ test done"):
+        for s in ("Hello from partition A", "Denied stage-2 violation", "PARTITION_A: Post-fault check OK"):
             checks.append((f"U6 {s}", s in log))
+        checks.append(("U6 PARTITION_A: IRQ test done", pbc.find_marker(log)[0]))  # R2-X4
         checks += [("U7 " + n, ok) for n, ok in pbc.b_checks(log, status)]
         checks.append((f"U8 under 120 s ({elapsed:.1f} s)", elapsed < 120))
     for name, ok in checks:
