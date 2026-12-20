@@ -33,3 +33,12 @@ evidence shows it. Used by the check list and by the early-exit loop.
 | I2 | a unit test with a log where partition A never printed it (the marker's words scattered over unrelated lines more than the window apart) | not found |
 | I3 | a clean log | found, not interleaved |
 | I4 | CI | passes; `test_check_exit.py` runs the new cases |
+
+## Results
+
+| Row | Result |
+| - | - |
+| I1 | holds: (found, interleaved) for the lines of haven #314's CI. A first window of four times the marker's length was too short: the interleaving spanned a whole HAVEN line, so the window became the marker's length plus 320 characters before the code was committed [F] |
+| I2 | holds: not found with the words 400 characters apart [F] |
+| I3 | holds [F] |
+| I4 | see the pull request's CI |

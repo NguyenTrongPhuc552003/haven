@@ -82,5 +82,30 @@ class PartitionBCheck(unittest.TestCase):
         self.assertIn("guest_b_status not found", out)
 
 
+
+class Interleave(unittest.TestCase):
+    """R2-X4 (docs/methodology/stage2/20261221-uart-interleave, I1 to I3)."""
+
+    @classmethod
+    def setUpClass(cls):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("pbc", os.path.join(HERE, "partition-b-check.py"))
+        cls.pbc = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.pbc)
+
+    def test_interleaved_found(self):  # I1, the lines of haven #314's CI
+        log = ("PARTITION_A: UART interrupt delivered (INTID 33)\n"
+               "PAHAVEN: Denied stage-2 violation IPA=0x40000000 FAR=0x40000000 ESR=0x93c08006 cpu=2 n=1\n"
+               "HAVEN: decoded: read 8 bRTytITION_A: IRQ test edone\n"
+               "s, reg x0, IPA=0x40000000; reads as zero\n")
+        self.assertEqual(self.pbc.find_marker(log), (True, True))
+
+    def test_scattered_not_found(self):  # I2
+        log = "PARTITION_A: Hello\n" + "x" * 400 + "\nIRQ test\n" + "y" * 400 + "\ndone\n"
+        self.assertEqual(self.pbc.find_marker(log), (False, False))
+
+    def test_clean_found(self):  # I3
+        self.assertEqual(self.pbc.find_marker("PARTITION_A: IRQ test done\n"), (True, False))
+
 if __name__ == "__main__":
     unittest.main()

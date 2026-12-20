@@ -98,15 +98,37 @@ def read_status(m, status_pa):
     return dict(zip(FIELDS, (m.read32(status_pa + 4 * i) for i in range(len(FIELDS)))))
 
 
+A_DONE = "PARTITION_A: IRQ test done"
+
+
+def find_marker(log, marker=A_DONE):
+    """(found, interleaved): the marker as written, or else as an in-order
+    subsequence within its length plus 320 characters (two HAVEN lines)
+    from some first character, the shape it takes when HAVEN writes the
+    same UART at the same moment (R2-X4,
+    docs/methodology/stage2/20261221-uart-interleave)."""
+    if marker in log:
+        return True, False
+    span = len(marker) + 320
+    start = log.find(marker[0])
+    while start >= 0:
+        window = iter(log[start:start + span])
+        if all(ch in window for ch in marker):
+            return True, True
+        start = log.find(marker[0], start + 1)
+    return False, False
+
+
 def b_checks(log, status, bcpu=2):
     """The ten partition B checks of the vCPU on physical CPU bcpu, as (name,
     ok) pairs; also used by uefi-boot-check.py, which boots the same images
     through the UEFI loader."""
     denied_b = [l for l in log.splitlines() if "Denied stage-2 violation" in l and "IPA=0x40000000" in l]
+    a_done, mixed = find_marker(log)
     return [
         (f"CPU {bcpu} ready, partition B started", f"CPU {bcpu} ready, partition B started" in log),
         ("partition B IRQs assigned", "partition B IRQs assigned" in log),
-        ("partition A: IRQ test done", "PARTITION_A: IRQ test done" in log),
+        ("partition A: IRQ test done" + (" (interleaved)" if mixed else ""), a_done),
         (f"B's read of A's IPA denied on CPU {bcpu}", any(f"cpu={bcpu}" in l for l in denied_b)),
         ("B status magic", status["magic"] == GUEST_B_MAGIC),
         ("B reached stage 5 (done)", status["stage"] == 5),
@@ -190,7 +212,7 @@ def main():
         while time.time() - t0 < limit and q.poll() is None:
             statuses = [read_status(m, status_pa + record * v) for v in range(nb)]
             log = open(uart, errors="replace").read() if os.path.exists(uart) else ""
-            if all(st["stage"] == 5 for st in statuses) and "PARTITION_A: IRQ test done" in log:
+            if all(st["stage"] == 5 for st in statuses) and find_marker(log)[0]:
                 break
             time.sleep(0.25)
         time.sleep(0.5)  # let the last HAVEN lines reach the log
