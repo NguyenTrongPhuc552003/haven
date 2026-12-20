@@ -55,3 +55,12 @@ prediction.
 | B2 | `tools/board/test_board_kit.py` with a new case | a `-dirty` banner commit is a MISMATCH; a clean one still matches |
 | B3 | `gen_partition_a.py`'s tree | `bootargs = "earlycon panic=-1 arm64.nomte"`; the board kit job passes |
 | B4 | CI (try bundle test, board kit, Linux jobs, gate) | pass; no banner in CI says `-dirty` |
+
+## Results (pull request #315)
+
+| Row | Result |
+| - | - |
+| B1 | holds: in a clone of this branch, a `VERSION` change made `cmake --build` configure again and the image said `Version: 0.6.9`, `Commit:  6989d44604f4-dirty` (the change itself is a tracked change); a commit then configured again and the image said `Commit:  7dfaa0a36fde` with no mark. The mark is taken at configure time: an edit with no reconfigure keeps the earlier answer [F] |
+| B2 | holds: `test_board_kit.py` passes with the new case (a `-dirty` commit is a MISMATCH) [F] |
+| B3 | holds: `gen_partition_a.py` on the fetched v7.3 tree and `configs/cix-p1/grant-cixp1-v2.json` gives `bootargs = "earlycon panic=-1 arm64.nomte"`; the board kit job passes (run 50651508471) [F] |
+| B4 | holds: CI 50651508306 passes; every banner and configure line says commit `cf72a32fe8c8` with no mark [F] |
