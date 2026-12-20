@@ -286,11 +286,23 @@ static int smmu_disable(uintptr_t base)
  * Returns HV_OK, HV_EINVAL, HV_ENOTSUP (command queue too small) or HV_EIO
  * (the SMMU did not acknowledge or the queue reported an error).
  */
+/* 1 when the SMMU's command queue is smaller than HAVEN's; it is then left
+ * aborting, not bypassing, while HAVEN stops (R2-H6) */
+static int smmu_cmdq_too_small(uintptr_t base)
+{
+	uint32_t cmdqs = (smmu_read32(base, SMMU_IDR1) & IDR1_CMDQS_MASK) >>
+			 IDR1_CMDQS_SHIFT;
+
+	if (cmdqs >= SMMU_CMDQ_LOG2)
+		return 0;
+	(void)smmu_gbpa_abort(base);
+	return 1;
+}
+
 hv_status_t smmu_v3_init(uintptr_t base, uint32_t nr_streams)
 {
 	uint64_t strtab_base;
 	uint32_t strtab_cfg;
-	uint32_t cmdqs;
 	uint32_t queues;
 	uint64_t cmds[2][2];
 
@@ -302,9 +314,7 @@ hv_status_t smmu_v3_init(uintptr_t base, uint32_t nr_streams)
 	smmu.initialized = 0;
 
 	smmu.s2 = (smmu_read32(base, SMMU_IDR0) & IDR0_S2P) != 0;
-	cmdqs = (smmu_read32(base, SMMU_IDR1) & IDR1_CMDQS_MASK) >>
-		IDR1_CMDQS_SHIFT;
-	if (cmdqs < SMMU_CMDQ_LOG2)
+	if (smmu_cmdq_too_small(base))
 		return HV_ENOTSUP;
 
 	/* Disable SMMU (translation and queues) while configuring */

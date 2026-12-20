@@ -179,7 +179,7 @@
 #define CMDQ_CONS_ERR_MASK (0x7fU << CMDQ_CONS_ERR_SHIFT)
 
 /* SMMU_IDR1.CMDQS [25:21]: largest supported log2(command queue entries) */
-#define IDR1_CMDQS_SHIFT 21
+#define IDR1_CMDQS_SHIFT 21U
 #define IDR1_CMDQS_MASK (0x1fU << IDR1_CMDQS_SHIFT)
 
 /* Command fields (16-byte command = dw0, dw1) */
