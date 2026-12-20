@@ -236,7 +236,9 @@ def build(b, facts, g, seed=None, initrd=None):
         if path in alias_of:
             aliases.s(alias_of[path], path)
     chosen = root.add(N("chosen"))
-    chosen.s("bootargs", "earlycon panic=-1")
+    # arm64.nomte until gate G3 shows the CIX P1's MTE and tag storage
+    # (R2-H3, 20261220-r2-build-ci)
+    chosen.s("bootargs", "earlycon panic=-1 arm64.nomte")
     if initrd:  # --initrd START SIZE (20261124-loader-cix-p1): where haven-boot.efi loads it
         chosen.c("linux,initrd-start", hi_lo(initrd[0]))
         chosen.c("linux,initrd-end", hi_lo(initrd[0] + initrd[1]))

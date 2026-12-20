@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.22)
 # The version's one copy is VERSION (20261219-build-identity, HT-07)
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" HAVEN_VERSION_FILE LIMIT_COUNT 1)
+# a VERSION change configures again, so the banner follows it (R2-H4)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION")
 project(haven VERSION ${HAVEN_VERSION_FILE} LANGUAGES C ASM)
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -265,6 +267,23 @@ if(HAVEN_ARCH_ARM64)
                         RESULT_VARIABLE _haven_head_rc ERROR_QUIET)
         if(_haven_head_rc EQUAL 0 AND _haven_head MATCHES "^[0-9a-f]+$")
             set(_haven_commit "${_haven_head}")
+            # tracked changes at configure time are marked; a commit or
+            # checkout configures again through the ref log (R2-H4,
+            # 20261220-r2-build-ci)
+            execute_process(COMMAND ${HAVEN_GIT_EXECUTABLE} diff --quiet HEAD --
+                            WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+                            RESULT_VARIABLE _haven_dirty_rc ERROR_QUIET)
+            if(_haven_dirty_rc EQUAL 1)
+                string(APPEND _haven_commit "-dirty")
+            endif()
+            execute_process(COMMAND ${HAVEN_GIT_EXECUTABLE} rev-parse --absolute-git-dir
+                            WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+                            OUTPUT_VARIABLE _haven_commit_git_dir
+                            OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+            if(_haven_commit_git_dir AND EXISTS "${_haven_commit_git_dir}/logs/HEAD")
+                set_property(DIRECTORY APPEND PROPERTY
+                    CMAKE_CONFIGURE_DEPENDS "${_haven_commit_git_dir}/logs/HEAD")
+            endif()
         endif()
     endif()
     if(PLATFORM STREQUAL "cix-p1" AND HAVEN_CIX_FIRST_LIGHT)
