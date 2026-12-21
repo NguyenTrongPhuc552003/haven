@@ -25,6 +25,6 @@ step on SIGPIPE, so they read everything: `grep -q` becomes
 
 | Row | Check | Expected | Result |
 |---|---|---|---|
-| P1 | the scan (every step with a pipe outside a quoted string, shell not bash, no `pipefail`) | 0 steps, from 33 | |
-| P2 | the pull request's CI, and the scheduled workflows dispatched on the branch where they publish nothing (weekly deep; HAVEN's campaign controls and board kit without publishing) | pass as on `main` | |
-| P3 | the release, SDK, try, R1 and demo workflows (they publish) | checked by reading; first real run after the merge watched | |
+| P1 | the scan (every step with a pipe outside a quoted string, shell not bash, no `pipefail`) | 0 steps, from 33 | holds: 0 [F] |
+| P2 | the pull request's CI, and the scheduled workflows dispatched on the branch where they publish nothing (weekly deep; HAVEN's campaign controls and board kit without publishing) | pass as on `main` | holds: ci 50830012321, weekly deep 50829072976, campaign controls 50829094981 (6 of 6, 0 verdict changes) and the board kit without publishing 50829099547 pass; the pull request's board kit job twice hit HTTP 429 from raw.githubusercontent.com in `tools/board/fetch-dts.sh` (a rate limit, not this change; A3-X2) and passed on rerun [F] |
+| P3 | the release, SDK, try, R1 and demo workflows (they publish) | checked by reading; first real run after the merge watched | open until then |
