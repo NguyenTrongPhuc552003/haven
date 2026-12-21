@@ -20,4 +20,4 @@ apart, and the script prints how many files it fetched.
 |---|---|---|---|
 | D1 | the script on an empty directory, then again on the same one | 13 fetched, then 0 fetched; both checked | holds: "checked, 13 fetched" then "checked, 0 fetched" [F, local] |
 | D2 | 13 files of the right names and wrong bytes in the directory (a bad cache) | no fetch; `sha256sum -c` fails the script | holds: 13 FAILED, exit 1 [F, local] |
-| D3 | the board kit on the pull request (first run saves the cache), then on `main` | passes; a later run logs a cache hit and "0 fetched" | |
+| D3 | the board kit on the pull request (first run saves the cache), then on `main` | passes; a later run logs a cache hit and "0 fetched" | holds on the pull request: run 50833343734, first attempt "Cache not found", "13 fetched", "Cache saved"; the job rerun "Cache hit", "0 fetched", passed [F]. A pull request's cache is not visible to `main`, so the first run on `main` fetches once and saves its own |
