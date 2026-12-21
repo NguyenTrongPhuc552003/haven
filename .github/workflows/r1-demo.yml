@@ -26,6 +26,13 @@ permissions:
 env:
   PACKAGE: ghcr.io/nguyentrongphuc552003/haven-r1-demo
 
+# bash, not GitHub's default `bash -e {0}`: with `shell: bash` a step runs
+# under `-eo pipefail`, so a failing command before a pipe fails the step
+# (A3-X1, the audit of 2026-12-21)
+defaults:
+  run:
+    shell: bash
+
 jobs:
   build:
     name: build the bundle; scene D on Ubuntu's QEMU
@@ -71,7 +78,7 @@ jobs:
         run: |
           set -o pipefail
           python3 build/unpacked/*/run-scene-d.py build/scene-d | tee build/scene-d.log
-          echo "summary=$(qemu-system-aarch64 --version | head -1): $(grep -E '^N = [23]: (OK|FAIL)' build/scene-d.log | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
+          echo "summary=$(qemu-system-aarch64 --version | sed -n 1p): $(grep -E '^N = [23]: (OK|FAIL)' build/scene-d.log | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
       - name: Show the UART logs on failure
         if: failure()
         run: for f in build/scene-d/N*/uart.log; do echo "== $f"; tail -40 "$f"; done
@@ -94,7 +101,7 @@ jobs:
             echo "FAIL: $PACKAGE is public; nothing else is pushed until the owner makes it private" >&2
             exit 1
           fi
-          if ! printf '%s' "$out" | grep -qiE '401|403|404|unauthorized|denied|not found'; then
+          if ! printf '%s' "$out" | grep -iE '401|403|404|unauthorized|denied|not found' >/dev/null; then
             echo "FAIL: the anonymous fetch failed for another reason, so privacy is not shown: $out" >&2
             exit 1
           fi
@@ -123,7 +130,7 @@ jobs:
             echo "FAIL: the package can be fetched without credentials: it is public" >&2
             exit 1
           fi
-          if ! printf '%s' "$out" | grep -qiE '401|403|404|unauthorized|denied|not found'; then
+          if ! printf '%s' "$out" | grep -iE '401|403|404|unauthorized|denied|not found' >/dev/null; then
             echo "FAIL: the anonymous fetch failed for another reason, so privacy is not shown: $out" >&2
             exit 1
           fi
@@ -157,7 +164,7 @@ jobs:
         with:
           release-id: ${{ steps.try.outputs.id }}
           strict-dma: "true"
-      - uses: oras-project/setup-oras@v2
+      - uses: oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965 # v2 (A3-E14)
       - name: Scene D from the package, pulled by digest (D4)
         id: d
         env:
