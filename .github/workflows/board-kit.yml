@@ -62,6 +62,13 @@ jobs:
           else
             echo "TAG=board-$(date -u +%Y%m%d).${{ github.run_number }}" >> "$GITHUB_ENV"
           fi
+      # the 13 files change only with the script's pinned commit and sums;
+      # a cached copy is hash-checked like a fetched one (A3-X2)
+      - name: Cached Linux v7.3 device-tree inputs
+        uses: actions/cache@v4
+        with:
+          path: build/dts
+          key: board-dts-${{ hashFiles('tools/board/fetch-dts.sh') }}
       - name: Linux v7.3 device-tree inputs, hash-checked (K3)
         run: tools/board/fetch-dts.sh build/dts
       - name: HAVEN for every variant (K4)
