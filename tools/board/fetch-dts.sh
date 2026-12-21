@@ -28,9 +28,17 @@ f2ff90d396ff3ab857cc5aefee9d276b4da6bfb9a5c734fb31023d1397278cc0  include/dt-bin
 eee9072ec2cbfb9f686f829c048c9984234f82f6da8b8f794089f06cfb61b90d  include/dt-bindings/reset/cix,sky1-s5-system-control.h
 7b213feec7826f547f1e9f7adad1cfedabcb73f3569699e86bb7ebf2d546f451  include/dt-bindings/reset/cix,sky1-system-control.h
 SUMS
+# A file already in OUTDIR (the workflow's cache) is not fetched again;
+# every file, cached or fetched, is checked below. GitHub's raw host answers
+# 429 at times, so a fetch is retried with a pause (A3-X2,
+# docs/methodology/stage2/20261221-dts-cache).
+fetched=0
 while read -r _ path; do
 	mkdir -p "$(dirname "$path")"
-	[ -s "$path" ] || curl -fsSL --retry 3 -o "$path" "$BASE/$path"
+	if [ ! -s "$path" ]; then
+		curl -fsSL --retry 5 --retry-delay 10 -o "$path" "$BASE/$path"
+		fetched=$((fetched + 1))
+	fi
 done < SHA256SUMS
 sha256sum -c --quiet SHA256SUMS
-echo "fetch-dts: $(wc -l < SHA256SUMS) files of Linux v7.3 ($COMMIT) checked"
+echo "fetch-dts: $(wc -l < SHA256SUMS) files of Linux v7.3 ($COMMIT) checked, $fetched fetched"
