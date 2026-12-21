@@ -36,6 +36,13 @@ on:
 permissions:
   contents: read
 
+# bash, not GitHub's default `bash -e {0}`: with `shell: bash` a step runs
+# under `-eo pipefail`, so a failing command before a pipe fails the step
+# (A3-X1, the audit of 2026-12-21)
+defaults:
+  run:
+    shell: bash
+
 jobs:
   plan:
     runs-on: ubuntu-24.04
@@ -114,7 +121,7 @@ jobs:
       - name: QEMU 9.2 or later, and the unchanged tree builds (row K8)
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          qemu-system-aarch64 --version | head -1
+          qemu-system-aarch64 --version | sed -n 1p
           python3 - <<'EOF'
           import re, subprocess, sys
           out = subprocess.run(["qemu-system-aarch64", "--version"], capture_output=True, text=True).stdout

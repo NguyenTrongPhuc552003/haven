@@ -12,6 +12,13 @@ on:
 permissions:
   contents: read
 
+# bash, not GitHub's default `bash -e {0}`: with `shell: bash` a step runs
+# under `-eo pipefail`, so a failing command before a pipe fails the step
+# (A3-X1, the audit of 2026-12-21)
+defaults:
+  run:
+    shell: bash
+
 jobs:
   # A pull request that changes only Markdown that no code reads skips the
   # build, boot and host-test jobs (scripts/ci/docs_only.py); pushes run
@@ -95,7 +102,7 @@ jobs:
         run: |
           cmake --preset arm64-qemu -DHAVEN_BOOT_PROFILE=qemu-direct
           cmake --build build
-          file build/haven.elf | grep -q "ARM aarch64"
+          file build/haven.elf | grep "ARM aarch64" >/dev/null
       - name: Boot in QEMU (cortex-a72)
         run: ./scripts/qemu/qemu-direct-check.sh build cortex-a72
       - name: Boot in QEMU (max)
@@ -143,7 +150,7 @@ jobs:
         run: |
           cmake --preset arm64-cix-p1
           cmake --build build-cix-p1
-          file build-cix-p1/haven.elf | grep -q "ARM aarch64"
+          file build-cix-p1/haven.elf | grep "ARM aarch64" >/dev/null
       # Partition A's Linux layout on cix-p1 (D5): the board build, with the
       # device tree IPA the board loader uses (memory.h asserts they agree).
       - name: Cross-compile (cix-p1, board build arm64-cix-p1-linux, no boot)
