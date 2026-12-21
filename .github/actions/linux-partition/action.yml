@@ -28,7 +28,7 @@ runs:
         repository: ${{ steps.pins.outputs.kdal_repository }}
         ref: ${{ steps.pins.outputs.kdal_commit }}
         path: kdal
-    - uses: oras-project/setup-oras@v2
+    - uses: oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965 # v2 (A3-E14)
     - name: Pull the pinned ELMOS SDK kernel by digest (private package)
       shell: bash
       env:
