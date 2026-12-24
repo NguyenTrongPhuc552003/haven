@@ -530,5 +530,47 @@ class Doctor(unittest.TestCase):
         self.assertIn("MISSING", next(x for x in lines if "no-such-cc-for-the-test" in x))
 
 
+class Workflows(unittest.TestCase):
+    """The pipefail rule (A3-X1, docs/methodology/stage2/20261225-gate-pipefail)."""
+
+    def run_rule(self, text):
+        import yaml
+        return rules.scan_workflow(".github/workflows/x.yml", text, yaml.safe_load(text))
+
+    def test_default_shell_pipe_is_major(self):
+        text = "jobs:\n  a:\n    steps:\n      - name: count\n        run: make | tee log\n"
+        found = self.run_rule(text)
+        self.assertEqual([(f.rule, f.severity, f.line) for f in found], [("pipefail", "MAJOR", 5)])
+
+    def test_bash_shells_pass(self):
+        for head, step in (("", "        shell: bash\n"),
+                           ("defaults:\n  run:\n    shell: bash\n", ""),
+                           ("", "        shell: bash -eo pipefail {0}\n")):
+            text = head + "jobs:\n  a:\n    steps:\n      - run: make | tee log\n" + step
+            self.assertEqual(self.run_rule(text), [], text)
+
+    def test_job_default_and_pwsh_pass(self):
+        text = ("jobs:\n  a:\n    defaults:\n      run:\n        shell: bash\n"
+                "    steps:\n      - run: a | b\n  w:\n    steps:\n      - run: dir | more\n"
+                "        shell: pwsh\n")
+        self.assertEqual(self.run_rule(text), [])
+
+    def test_quoted_or_and_comment_pipes_pass(self):
+        text = ("jobs:\n  a:\n    steps:\n      - run: |\n          grep 'a|b' f || true\n"
+                "          # a | b\n          echo \"x | y\"\n")
+        self.assertEqual(self.run_rule(text), [])
+
+    def test_composite_action_and_sh(self):
+        import yaml
+        text = "runs:\n  using: composite\n  steps:\n    - run: a | b\n      shell: sh\n"
+        found = rules.scan_workflow(".github/actions/x/action.yml", text, yaml.safe_load(text))
+        self.assertEqual([f.rule for f in found], ["pipefail"])
+
+    def test_runner_selects_workflow_files(self):
+        self.assertEqual(tools.workflow_files([".github/workflows/ci.yml", ".github/actions/a/action.yml",
+                                               "src/x.c", ".github/dependabot.yml"]),
+                         [".github/workflows/ci.yml", ".github/actions/a/action.yml"])
+
+
 if __name__ == "__main__":
     unittest.main()

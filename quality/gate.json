@@ -79,6 +79,7 @@
     ],
     "pre-push": [
       "scan",
+      "workflows",
       "cppcheck",
       "clang-tidy",
       "lizard",
@@ -88,6 +89,7 @@
     ],
     "ci": [
       "scan",
+      "workflows",
       "gitleaks",
       "cppcheck",
       "clang-tidy",
@@ -99,6 +101,7 @@
     ],
     "deep": [
       "scan",
+      "workflows",
       "gitleaks",
       "cppcheck",
       "clang-tidy",

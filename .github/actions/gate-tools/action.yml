@@ -19,7 +19,7 @@ runs:
       run: |
         # this action's own copy: ELMOS and KDAL use the action from haven at
         # their engine pin, so the caller's checkout may not have the script
-        "$GITHUB_ACTION_PATH/../../../scripts/ci/apt-install.sh" cmake ninja-build pipx ${{ inputs.packages }}
+        "$GITHUB_ACTION_PATH/../../../scripts/ci/apt-install.sh" cmake ninja-build pipx python3-yaml ${{ inputs.packages }}
     - name: Pinned cppcheck version (the cache key)
       id: pins
       shell: bash

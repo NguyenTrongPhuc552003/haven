@@ -64,6 +64,7 @@ this to run `checkpatch.pl` on the kernel module only. Tools per language:
 | Python | ruff, jscpd |
 | Shell | shellcheck |
 | Every file | the engine's scan (secrets, personal names, home paths), gitleaks |
+| GitHub workflows and composite actions | the engine's `workflows` rule: a `run` step with a pipe under a shell without pipefail is MAJOR (GitHub's default `bash -e {0}` lets a failing command before a pipe pass; `shell: bash` adds `-o pipefail`). PyYAML parses the files (`python3-yaml`, installed by `gate-tools`; without it the rule reports a missing tool) |
 
 ## Other repositories
 
