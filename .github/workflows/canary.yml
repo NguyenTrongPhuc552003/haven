@@ -1,0 +1,71 @@
+# The ecosystem canary, once a week and on request: HAVEN's Linux
+# partition job with KDAL's main head and the newest ELMOS SDK build of the
+# pinned series, instead of the pins (docs/methodology/stage2/
+# 20261225-ecosystem-canary). The lock is rewritten in this checkout only;
+# a red run says the next pin move would break, before anyone makes it.
+# Not a required check.
+name: ecosystem canary
+
+on:
+  schedule:
+    - cron: "29 4 * * 4" # Thursdays 04:29 UTC
+  workflow_dispatch:
+  # a pull request that changes the canary itself
+  pull_request:
+    paths:
+      - .github/workflows/canary.yml
+      - scripts/ci/ecosystem.py
+
+permissions:
+  contents: read
+
+# bash, not GitHub's default `bash -e {0}`: with `shell: bash` a step runs
+# under `-eo pipefail`, so a failing command before a pipe fails the step
+# (A3-X1, the audit of 2026-12-21)
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  heads:
+    name: Linux in partition A at KDAL main and the newest SDK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965 # v2 (A3-E14)
+      - name: The heads, written over this checkout's lock
+        env:
+          TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          eval "$(python3 scripts/ci/ecosystem.py outputs | grep -E '^(sdk_tag|kdal_repository)=')"
+          package=${sdk_tag%:*}
+          kdal=$(git ls-remote "https://github.com/$kdal_repository.git" refs/heads/main | cut -f1)
+          echo "$TOKEN" | oras login ghcr.io -u "$ACTOR" --password-stdin
+          trap 'oras logout ghcr.io' EXIT
+          # shellcheck disable=SC2046
+          tag=$(python3 scripts/ci/ecosystem.py newest-tag $(oras repo tags "$package"))
+          digest=$(oras resolve "$package:$tag")
+          mkdir -p build/sdk-head
+          oras pull "$package@$digest" -o build/sdk-head
+          python3 scripts/ci/ecosystem.py set-heads "$kdal" "$tag" "$digest" build/sdk-head/manifest.json
+          rm -rf build/sdk-head
+      - name: KDAL, SDK kernel, tools and kdal.ko at the heads
+        id: lp
+        uses: ./.github/actions/linux-partition
+      - name: Boot Linux in partition A (2 and 3 vCPUs)
+        env:
+          IMAGE: ${{ steps.lp.outputs.image }}
+        run: |
+          python3 docs/methodology/stage2/20261112-multi-vcpu-n/run_n.py "$PWD" "$PWD/kdal" \
+            "$IMAGE" "$PWD/kdal/kdal.ko" build/linux-runs
+      - name: Check the UART logs
+        run: python3 scripts/qemu/linux-partition-check.py build/linux-runs
+      - name: KDAL's demand against the grant (M5)
+        run: python3 scripts/qemu/linux-demand-check.py build/linux-runs
