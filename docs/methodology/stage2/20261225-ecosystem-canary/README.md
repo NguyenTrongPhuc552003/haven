@@ -22,4 +22,9 @@ Nothing is committed; not a required check.
 |---|---|---|---|
 | C1 | unit tests `Canary` in `scripts/ci/test_ecosystem.py` | the newest tag of the series only; the lock rewritten with the new pins and the old ones printed; a branch name refused | holds: 10 tests OK [F, local] |
 | C2 | `ecosystem.py check-workflow` over every workflow and action with `canary.yml` | OK, no pinned literal in it | holds: 16 files, 6 jobs on ubuntu-24.04 [F, local] |
-| C3 | the canary on this pull request (it also runs on a pull request that changes it) | KDAL moved (main is ahead of the pin by kdal #79 to #84), the SDK tag the pinned `linux-6.18-9` unless a newer build exists; boots and checks pass | |
+| C3 | the canary on this pull request (it also runs on a pull request that changes it) | KDAL moved (main is ahead of the pin by kdal #79 to #84), the SDK tag the pinned `linux-6.18-9` unless a newer build exists; boots and checks pass |  holds (run 51641413910) [F]: KDAL moved 0de3774 to 872d998; the SDK moved too, `linux-6.18-9` to `linux-6.18-12` (ELMOS 4eed2ec, run 12; three SDK builds since the pin); kdal.ko vermagic 6.18.0; Linux booted on 2 and 3 vCPUs, the UART and demand checks passed (N2, N3 M5 pass) |
+
+**What it found on its first run.** The pins lag more than the planned
+2027-01-04 move assumed: besides KDAL (#79 onwards), the SDK has three
+newer builds. Both pass together here, so the move can take the SDK too,
+after its own review (what changed between runs 9 and 12).
