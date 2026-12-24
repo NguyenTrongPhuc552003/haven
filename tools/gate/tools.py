@@ -513,7 +513,36 @@ def tcb(ctx, files):
     return [Finding("tcb", "trusted-code", "", 0, "INFO", last, code="tcb")]
 
 
-RUNNERS = {"scan": scan, "cppcheck": cppcheck, "clang-tidy": clang_tidy, "lizard": lizard,
+def workflow_files(files):
+    return [f for f in files
+            if (f.startswith(".github/workflows/") and f.endswith((".yml", ".yaml")))
+            or (f.startswith(".github/actions/") and f.endswith(("/action.yml", "/action.yaml")))]
+
+
+def workflows(ctx, files):
+    """The pipefail rule over the stage's workflows and composite actions
+    (A3-X1); PyYAML parses them (python3-yaml, installed by gate-tools)."""
+    files = workflow_files(files)
+    if not files:
+        return []
+    try:
+        import yaml
+    except ImportError:
+        return missing(ctx, "pyyaml")
+    out = []
+    for f in files:
+        try:
+            with open(os.path.join(ctx.root, f), encoding="utf-8") as fh:
+                text = fh.read()
+            doc = yaml.safe_load(text)
+        except (OSError, yaml.YAMLError) as e:
+            out += failed("workflows", f"{f}: {e}")
+            continue
+        out += rules.scan_workflow(f, text, doc)
+    return out
+
+
+RUNNERS = {"scan": scan, "workflows": workflows, "cppcheck": cppcheck, "clang-tidy": clang_tidy, "lizard": lizard,
            "jscpd": jscpd, "ruff": ruff, "shellcheck": shellcheck, "gitleaks": gitleaks, "tcb": tcb,
            "gofmt": gofmt, "golangci-lint": golangci_lint, "govulncheck": govulncheck,
            "checkpatch": checkpatch, "sanitizers": sanitizers, "go-race": go_race, "go-fuzz": go_fuzz,

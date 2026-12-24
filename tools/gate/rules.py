@@ -44,6 +44,63 @@ def scan_text(path, text, private_names=()):
     return out
 
 
+# ---- workflows: a run step piped without pipefail (A3-X1) ----
+
+PIPE = re.compile(r"(?<![|])\|(?![|])")
+QUOTED = re.compile(r"'[^']*'|\"[^\"]*\"")
+
+
+def _default_shell(node):
+    return (((node or {}).get("defaults") or {}).get("run") or {}).get("shell")
+
+
+def _bare_pipe_lines(run):
+    """The lines of a run script with a pipe outside quotes and comments."""
+    return [ln.strip() for ln in run.splitlines()
+            if not ln.strip().startswith("#") and PIPE.search(QUOTED.sub("", ln))]
+
+
+def _step_findings(path, text, jname, steps, inherited):
+    out = []
+    for i, step in enumerate(steps or [], 1):
+        run = step.get("run") if isinstance(step, dict) else None
+        if not isinstance(run, str):
+            continue
+        shell = step.get("shell") or inherited
+        if shell == "bash" or "pipefail" in (shell or "") or "pipefail" in run:
+            continue
+        if shell and shell.split()[0] not in ("bash", "sh"):
+            continue  # pwsh, python, cmd: no POSIX pipe status
+        lines = _bare_pipe_lines(run)
+        if not lines:
+            continue
+        line = next((n for n, t in enumerate(text.splitlines(), 1) if lines[0] in t), 0)
+        name = step.get("name") or f"step {i}"
+        out.append(Finding("workflows", "pipefail", path, line, "MAJOR",
+                           f"job {jname}, '{name}': a pipe under {shell or 'bash -e {0}'} "
+                           "(no pipefail: a failing command before the pipe passes); use shell: bash",
+                           code=lines[0]))
+    return out
+
+
+def scan_workflow(path, text, doc):
+    """MAJOR findings for the run steps of a workflow or composite action
+    (DOC, parsed from TEXT) that pipe under a shell without pipefail. GitHub
+    runs a step with no shell as `bash -e {0}`; `shell: bash` adds -o
+    pipefail. 33 such steps hid failures in three repositories (A3-X1,
+    docs/methodology/stage2/20261225-gate-pipefail)."""
+    if not isinstance(doc, dict):
+        return []
+    if isinstance(doc.get("runs"), dict):
+        return _step_findings(path, text, "(action)", doc["runs"].get("steps"), None)
+    out = []
+    top = _default_shell(doc)
+    for jname, job in (doc.get("jobs") or {}).items():
+        if isinstance(job, dict):
+            out += _step_findings(path, text, jname, job.get("steps"), _default_shell(job) or top)
+    return out
+
+
 # ---- cppcheck: --template='{file}\t{line}\t{severity}\t{id}\t{message}' ----
 
 CPPCHECK = {"error": "CRITICAL", "warning": "MAJOR", "performance": "MINOR",
