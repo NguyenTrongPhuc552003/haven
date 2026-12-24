@@ -45,8 +45,8 @@ which the deep tier (weekly CI) runs for 300 s.
 | F2 | a mutant: `vgic.c` without the `owned()` check before `hw_enable` | the replay aborts with the ownership message | holds: "hw_enable of an interrupt the partition does not own" on the first inputs [F, local; the mutant is not committed] |
 | F3 | line coverage of the four sources after 200000 replay inputs (gcov) | most lines reached | mmio.c 93.4 %, vgic.c 94.4 %, psci.c 96.2 %, sysreg_trap.c 83.3 % [F, local] |
 | F4 | 2000000 replay inputs per width under ASan and UBSan, three seeds at 64 interrupts | no report, no property broken | holds [F, local]: nothing found, which says the surfaces hold for random inputs, not that they are proven |
-| F5 | the deep tier with libFuzzer, dispatched on the branch (weekly deep checks) | builds, runs 300 s, no crash | |
-| F6 | the pull request's CI (host tests on Linux) | passes | |
+| F5 | the deep tier with libFuzzer, dispatched on the branch (weekly deep checks) | builds, runs 300 s, no crash | holds: "fuzz_el2: 5965083 runs in 301 s, nothing found"; gate deep PASS (run 51640390395) [F] |
+| F6 | the pull request's CI (host tests on Linux) | passes | holds: host unit tests on Ubuntu and on Windows pass with the two replay tests [F] |
 
 Not covered: the stage-2 fault path that is not MMIO, the SMMU command
 queue, timers and the exception entry in assembly (they need the hardware
