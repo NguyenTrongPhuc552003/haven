@@ -24,5 +24,5 @@ KDAL and ELMOS take it when they move their engine pin.
 | G1 | unit tests `Workflows` in `tools/gate/test_gate.py`: a default-shell pipe is MAJOR at its line; `shell: bash` (step, job or workflow), a pipefail shell string, `pwsh`, quoted pipes, `\|\|` and comments pass; a composite action under `sh` is MAJOR | as listed | holds: 41 tests OK, 1 skipped [F, local] |
 | G2 | the rule over the three repositories' workflows and actions at `main` | 0 findings (after A3-X1) | holds: 0, 0, 0 [F, local] |
 | G3 | HAVEN's `ci.yml` with its `defaults: run: shell: bash` removed (in memory) | findings, the first at the first piped step | holds: 4 findings, the first `ci.yml:40` in job `changes` [F, local] |
-| G4 | HAVEN's CI on the pull request: `quality gate` with the rule | passes, the rule ran (no missing-tool line for pyyaml) | |
-| G5 | KDAL and ELMOS on a pull request that moves their engine pin to this commit and adds `workflows` to their stages | passes | |
+| G4 | HAVEN's CI on the pull request: `quality gate` with the rule | passes, the rule ran (no missing-tool line for pyyaml) | holds: gate ci PASS, no missing-tool line; `python3-yaml` installed by gate-tools [F] |
+| G5 | KDAL and ELMOS on a pull request that moves their engine pin to this commit and adds `workflows` to their stages | passes | open until those pull requests (after this merge) |
