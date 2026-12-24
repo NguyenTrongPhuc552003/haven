@@ -13,6 +13,13 @@ Usage (from the repository root):
                                        pinned ELMOS commit and run
   ecosystem.py check-qemu LINE         `qemu-system-aarch64 --version` (first
                                        line) is the pinned upstream version
+  ecosystem.py newest-tag TAG...       the newest linux-X.Y-N tag of the pinned
+                                       SDK's series among TAGs
+  ecosystem.py set-heads KDAL TAG DIGEST MANIFEST
+                                       rewrite the lock in this checkout with
+                                       KDAL's head, an SDK tag and digest and
+                                       the pulled manifest.json (the weekly
+                                       canary; never committed)
 Exit 0 if the check holds, 1 (with the reason) otherwise. Standard library only.
 """
 import json
@@ -96,6 +103,40 @@ def check_qemu(d, line):
     print(f"OK: QEMU {m.group(1)} ({line.strip()})")
 
 
+SERIES = re.compile(r"^(linux-\d+\.\d+)-(\d+)$")
+
+
+def newest_tag(d, tags):
+    """The newest tag of the pinned SDK's series (linux-6.18-N: largest N)."""
+    m = SERIES.match(d["elmos_sdk"]["tag"])
+    if not m:
+        fail(f"pinned SDK tag {d['elmos_sdk']['tag']!r} is not linux-X.Y-N")
+    runs = [int(t.group(2)) for t in map(SERIES.match, tags) if t and t.group(1) == m.group(1)]
+    if not runs:
+        fail(f"no {m.group(1)}-N tag among {len(tags)} tags")
+    return f"{m.group(1)}-{max(runs)}"
+
+
+def set_heads(d, kdal, tag, digest, manifest):
+    """The lock with KDAL's head and the SDK named, written over the
+    checkout's copy for the canary; the old pins are printed beside."""
+    if not re.fullmatch(r"[0-9a-f]{40}", kdal):
+        fail(f"KDAL head {kdal!r} is not a commit")
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+        fail(f"SDK digest {digest!r} is not sha256:...")
+    m = json.load(open(manifest))
+    new = json.loads(json.dumps(d))
+    new["kdal"]["commit"] = kdal
+    new["elmos_sdk"].update(tag=tag, digest=digest, elmos_commit=m["elmos_commit"], run=m["run"])
+    for what, old, now in (("KDAL", d["kdal"]["commit"], kdal), ("SDK tag", d["elmos_sdk"]["tag"], tag),
+                           ("SDK digest", d["elmos_sdk"]["digest"], digest),
+                           ("ELMOS", d["elmos_sdk"]["elmos_commit"], m["elmos_commit"])):
+        print(f"{what}: pinned {old[:19]}, canary {now[:19]}{'' if old == now else '  (moved)'}")
+    with open(LOCK, "w") as f:
+        json.dump(new, f, indent=2)
+        f.write("\n")
+
+
 def main():
     d = lock()
     cmd, args = (sys.argv[1], sys.argv[2:]) if len(sys.argv) > 1 else ("", [])
@@ -107,6 +148,10 @@ def main():
         check_sdk(d, args[0])
     elif cmd == "check-qemu" and len(args) == 1:
         check_qemu(d, args[0])
+    elif cmd == "newest-tag" and args:
+        print(newest_tag(d, args))
+    elif cmd == "set-heads" and len(args) == 4:
+        set_heads(d, *args)
     else:
         sys.exit(__doc__)
 
