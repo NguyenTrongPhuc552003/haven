@@ -22,4 +22,4 @@ Nothing is committed; not a required check.
 |---|---|---|---|
 | C1 | unit tests `Canary` in `scripts/ci/test_ecosystem.py` | the newest tag of the series only; the lock rewritten with the new pins and the old ones printed; a branch name refused | holds: 10 tests OK [F, local] |
 | C2 | `ecosystem.py check-workflow` over every workflow and action with `canary.yml` | OK, no pinned literal in it | holds: 16 files, 6 jobs on ubuntu-24.04 [F, local] |
-| C3 | the canary dispatched on `main` after the merge | KDAL moved (main is ahead of the pin by kdal #79 to #84), the SDK tag the pinned `linux-6.18-9` unless a newer build exists; boots and checks pass | |
+| C3 | the canary on this pull request (it also runs on a pull request that changes it) | KDAL moved (main is ahead of the pin by kdal #79 to #84), the SDK tag the pinned `linux-6.18-9` unless a newer build exists; boots and checks pass | |

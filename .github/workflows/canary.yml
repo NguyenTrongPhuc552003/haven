@@ -10,6 +10,11 @@ on:
   schedule:
     - cron: "29 4 * * 4" # Thursdays 04:29 UTC
   workflow_dispatch:
+  # a pull request that changes the canary itself
+  pull_request:
+    paths:
+      - .github/workflows/canary.yml
+      - scripts/ci/ecosystem.py
 
 permissions:
   contents: read
