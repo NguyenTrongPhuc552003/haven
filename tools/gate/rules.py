@@ -69,7 +69,7 @@ def _step_findings(path, text, jname, steps, inherited):
         shell = step.get("shell") or inherited
         if shell == "bash" or "pipefail" in (shell or "") or "pipefail" in run:
             continue
-        if shell and not shell.split()[0] in ("bash", "sh"):
+        if shell and shell.split()[0] not in ("bash", "sh"):
             continue  # pwsh, python, cmd: no POSIX pipe status
         lines = _bare_pipe_lines(run)
         if not lines:
