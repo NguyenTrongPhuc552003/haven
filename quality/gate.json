@@ -107,7 +107,8 @@
       "ruff",
       "shellcheck",
       "tcb",
-      "sanitizers"
+      "sanitizers",
+      "libfuzzer"
     ]
   },
   "versions": {
@@ -131,6 +132,22 @@
       "120",
       "-E",
       "bench_temporal_isolation"
+    ]
+  },
+  "libfuzzer": {
+    "cc": "clang",
+    "preset": "host-tests",
+    "build": "build-fuzz",
+    "cmake_args": [
+      "-DHAVEN_FUZZ=ON"
+    ],
+    "seconds": 300,
+    "targets": [
+      {
+        "name": "fuzz_el2",
+        "binary": "tests/fuzz_el2",
+        "seeds": []
+      }
     ]
   }
 }

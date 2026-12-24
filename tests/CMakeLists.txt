@@ -176,6 +176,33 @@ haven_test(test_hypervisor_invariants
          ${CORE_IOMMU} ${CORE_SMMU} ${CORE_EL2} ${CORE_TIMER}
 )
 
+# ── Fuzzing the guest-facing EL2 code (docs/methodology/stage2/20261225-el2-fuzz)
+set(FUZZ_EL2_SRCS
+    ${_T}/fuzz/fuzz_el2.c
+    ${_S}/core/exc/mmio.c
+    ${_S}/core/irq/vgic.c
+    ${_S}/core/exc/psci.c
+    ${_S}/core/exc/sysreg_trap.c
+)
+# every pull request: a fixed-seed series of inputs, at both model widths
+haven_test(fuzz_el2_replay
+    SRCS ${FUZZ_EL2_SRCS}
+    DEFINES HAVEN_FUZZ_STANDALONE
+)
+haven_test(fuzz_el2_replay_cix
+    SRCS ${FUZZ_EL2_SRCS}
+    DEFINES HAVEN_FUZZ_STANDALONE HAVEN_VGIC_NR_IRQS=352U HAVEN_PSCI_MAX_VCPUS=8U HAVEN_MMIO_MAX_REGIONS=72U
+)
+# libFuzzer (clang only): the quality gate's deep tier builds and runs it
+option(HAVEN_FUZZ "Build the libFuzzer target for the EL2 code (clang)" OFF)
+if(HAVEN_FUZZ)
+    set(_HAVEN_FUZZ_SAN -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer)
+    add_executable(fuzz_el2 ${FUZZ_EL2_SRCS})
+    target_include_directories(fuzz_el2 PRIVATE ${HAVEN_HOST_INCLUDES})
+    target_compile_options(fuzz_el2 PRIVATE ${HAVEN_HOST_CFLAGS} -g ${_HAVEN_FUZZ_SAN})
+    target_link_options(fuzz_el2 PRIVATE ${_HAVEN_FUZZ_SAN})
+endif()
+
 # ── Demo programs ─────────────────────────────────────────────────────────────
 haven_test(demo_two_partition
     SRCS ${_T}/demos/demo_two_partition.c ${PRINTK_STUB}
