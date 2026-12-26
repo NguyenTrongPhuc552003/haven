@@ -49,7 +49,7 @@ jobs:
       TRY_TAG: ${{ inputs.try-tag }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0 # git describe needs the tags
       - name: The tag's form
@@ -149,7 +149,7 @@ jobs:
       qemu: ${{ steps.t.outputs.qemu }}
       scene-d: ${{ steps.d.outputs.summary }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: QEMU and dtc
         run: brew install qemu dtc
       - name: The try release's id
