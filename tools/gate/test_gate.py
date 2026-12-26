@@ -566,6 +566,42 @@ class Workflows(unittest.TestCase):
         found = rules.scan_workflow(".github/actions/x/action.yml", text, yaml.safe_load(text))
         self.assertEqual([f.rule for f in found], ["pipefail"])
 
+    # A4-X1: a job whose token can write runs only actions pinned by commit
+    SHA = "3d3c42e5aac5ba805825da76410c181273ba90b1"
+
+    def pins(self, text):
+        return [(f.rule, f.severity, f.line) for f in self.run_rule(text) if f.rule == "unpinned-action"]
+
+    def test_write_token_with_tag_action_is_major(self):
+        text = ("permissions:\n  contents: write\njobs:\n  a:\n    steps:\n"
+                "      - uses: actions/checkout@v4\n")
+        self.assertEqual(self.pins(text), [("unpinned-action", "MAJOR", 6)])
+
+    def test_read_token_pinned_local_and_docker_pass(self):
+        for perms, uses in (("contents: read", "actions/checkout@v4"),
+                            ("contents: write", f"actions/checkout@{self.SHA}"),
+                            ("contents: write", "./.github/actions/kernel-tree"),
+                            ("contents: write", "docker://alpine:3")):
+            text = f"permissions:\n  {perms}\njobs:\n  a:\n    steps:\n      - uses: {uses}\n"
+            self.assertEqual(self.pins(text), [], text)
+
+    def test_job_permissions_decide(self):
+        up = ("permissions:\n  contents: read\njobs:\n  a:\n    permissions:\n      packages: write\n"
+              "    steps:\n      - uses: actions/setup-go@v7\n")
+        down = ("permissions: write-all\njobs:\n  a:\n    permissions:\n      contents: read\n"
+                "    steps:\n      - uses: actions/setup-go@v7\n")
+        self.assertEqual([r for r, _, _ in self.pins(up)], ["unpinned-action"])
+        self.assertEqual(self.pins(down), [])
+
+    def test_no_permissions_counts_as_write(self):
+        text = "jobs:\n  a:\n    steps:\n      - uses: actions/cache@v4\n"
+        self.assertEqual([r for r, _, _ in self.pins(text)], ["unpinned-action"])
+
+    def test_reusable_workflow_job(self):
+        text = ("permissions:\n  contents: write\njobs:\n  a:\n"
+                "    uses: owner/repo/.github/workflows/w.yml@main\n")
+        self.assertEqual([r for r, _, _ in self.pins(text)], ["unpinned-action"])
+
     def test_runner_selects_workflow_files(self):
         self.assertEqual(tools.workflow_files([".github/workflows/ci.yml", ".github/actions/a/action.yml",
                                                "src/x.c", ".github/dependabot.yml"]),
