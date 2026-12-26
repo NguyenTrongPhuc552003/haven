@@ -60,6 +60,43 @@ def _bare_pipe_lines(run):
             if not ln.strip().startswith("#") and PIPE.search(QUOTED.sub("", ln))]
 
 
+# `set -o pipefail`, `set -eo pipefail`, `set -euo pipefail`, ... and the
+# `+o` that turns it off; a comment or a word in a string is neither (R4-5)
+SET_PIPEFAIL = re.compile(r"^\s*set\s+(?:-[a-zA-Z]*o|-o)\s+pipefail\b")
+UNSET_PIPEFAIL = re.compile(r"^\s*set\s+\+o\s+pipefail\b")
+
+
+def _unguarded_pipe(run, on):
+    """The first line that pipes while pipefail is off, reading the script
+    in order from ON (the shell's own setting); None when every pipe is
+    guarded."""
+    for ln in run.splitlines():
+        code = ln.strip()
+        if code.startswith("#"):
+            continue
+        if SET_PIPEFAIL.search(code):
+            on = True
+        elif UNSET_PIPEFAIL.search(code):
+            on = False
+        elif not on and PIPE.search(QUOTED.sub("", code.split(" #")[0])):
+            return code
+    return None
+
+
+def _shell_pipefail(shell):
+    """Whether a step's shell runs with pipefail, and whether it is a POSIX
+    shell at all: GitHub's `bash` is `bash -eo pipefail {0}`; any other
+    bash or sh, a path included (`/bin/bash -e {0}`), has it only when it
+    says so (R4-5)."""
+    if not shell:
+        return False, True  # GitHub's default, bash -e {0}
+    words = shell.split()
+    name = words[0].rsplit("/", 1)[-1]
+    if name not in ("bash", "sh"):
+        return False, False  # pwsh, python, cmd: no POSIX pipe status
+    return shell == "bash" or "pipefail" in words, True
+
+
 def _step_findings(path, text, jname, steps, inherited):
     out = []
     for i, step in enumerate(steps or [], 1):
@@ -67,19 +104,18 @@ def _step_findings(path, text, jname, steps, inherited):
         if not isinstance(run, str):
             continue
         shell = step.get("shell") or inherited
-        if shell == "bash" or "pipefail" in (shell or "") or "pipefail" in run:
+        on, posix = _shell_pipefail(shell)
+        if not posix:
             continue
-        if shell and shell.split()[0] not in ("bash", "sh"):
-            continue  # pwsh, python, cmd: no POSIX pipe status
-        lines = _bare_pipe_lines(run)
-        if not lines:
+        first = _unguarded_pipe(run, on)
+        if first is None:
             continue
-        line = next((n for n, t in enumerate(text.splitlines(), 1) if lines[0] in t), 0)
+        line = next((n for n, t in enumerate(text.splitlines(), 1) if first in t), 0)
         name = step.get("name") or f"step {i}"
         out.append(Finding("workflows", "pipefail", path, line, "MAJOR",
                            f"job {jname}, '{name}': a pipe under {shell or 'bash -e {0}'} "
                            "(no pipefail: a failing command before the pipe passes); use shell: bash",
-                           code=lines[0]))
+                           code=first))
     return out
 
 

@@ -566,6 +566,31 @@ class Workflows(unittest.TestCase):
         found = rules.scan_workflow(".github/actions/x/action.yml", text, yaml.safe_load(text))
         self.assertEqual([f.rule for f in found], ["pipefail"])
 
+    # R4-5: "pipefail" counts only as a command in force at the pipe, and a
+    # path to bash is still bash -e
+    def test_pipefail_only_as_a_command_before_the_pipe(self):
+        for script in ("# TODO pipefail\n          make | tee log\n",
+                       "set +o pipefail\n          make | tee log\n",
+                       "make | tee log\n          set -o pipefail\n",
+                       "set -o pipefail\n          set +o pipefail\n          make | tee log\n"):
+            text = "jobs:\n  a:\n    steps:\n      - run: |\n          " + script
+            self.assertEqual([f.rule for f in self.run_rule(text)], ["pipefail"], script)
+
+    def test_pipefail_set_before_the_pipe_passes(self):
+        for script in ("set -o pipefail\n          make | tee log\n",
+                       "set -euo pipefail\n          make | tee log\n",
+                       "set -eo pipefail # strict\n          a | b\n"):
+            text = "jobs:\n  a:\n    steps:\n      - run: |\n          " + script
+            self.assertEqual(self.run_rule(text), [], script)
+
+    def test_shell_given_as_a_path(self):
+        found = self.run_rule("jobs:\n  a:\n    steps:\n      - run: make | tee log\n"
+                              "        shell: /bin/bash -e {0}\n")
+        self.assertEqual([f.rule for f in found], ["pipefail"])
+        passed = self.run_rule("jobs:\n  a:\n    steps:\n      - run: make | tee log\n"
+                               "        shell: /usr/bin/bash -eo pipefail {0}\n")
+        self.assertEqual(passed, [])
+
     # A4-X1: a job whose token can write runs only actions pinned by commit
     SHA = "3d3c42e5aac5ba805825da76410c181273ba90b1"
 
