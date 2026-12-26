@@ -64,7 +64,7 @@ this to run `checkpatch.pl` on the kernel module only. Tools per language:
 | Python | ruff, jscpd |
 | Shell | shellcheck |
 | Every file | the engine's scan (secrets, personal names, home paths), gitleaks |
-| GitHub workflows and composite actions | the engine's `workflows` rule: a `run` step with a pipe under a shell without pipefail is MAJOR (GitHub's default `bash -e {0}` lets a failing command before a pipe pass; `shell: bash` adds `-o pipefail`). PyYAML parses the files (`python3-yaml`, installed by `gate-tools`; without it the rule reports a missing tool) |
+| GitHub workflows and composite actions | the engine's `workflows` rule: a `run` step with a pipe under a shell without pipefail is MAJOR (GitHub's default `bash -e {0}` lets a failing command before a pipe pass; `shell: bash` adds `-o pipefail`); in a job whose token can write (its own `permissions`, else the workflow's; none at all counts as write), an action or reusable workflow not pinned by a 40-digit commit is MAJOR (a moved tag would run other code with the token; local `./` actions and `docker://` images are left alone; A4-X1, docs/methodology/stage2/20261226-gate-pinned-actions). PyYAML parses the files (`python3-yaml`, installed by `gate-tools`; without it the rule reports a missing tool) |
 
 ## Other repositories
 

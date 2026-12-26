@@ -49,7 +49,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Pinned KDAL, SDK kernel, tools and kdal.ko
         id: lp
         uses: ./.github/actions/linux-partition
@@ -65,7 +65,7 @@ jobs:
       # the 13 files change only with the script's pinned commit and sums;
       # a cached copy is hash-checked like a fetched one (A3-X2)
       - name: Cached Linux v7.3 device-tree inputs
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: build/dts
           key: board-dts-${{ hashFiles('tools/board/fetch-dts.sh') }}

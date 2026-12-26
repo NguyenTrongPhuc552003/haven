@@ -83,9 +83,42 @@ def _step_findings(path, text, jname, steps, inherited):
     return out
 
 
+# ---- workflows: a job with a write token runs an action by tag (A4-X1) ----
+
+PINNED = re.compile(r"@[0-9a-f]{40}$")
+
+
+def _writes(perms):
+    """Whether a permissions value can write. A missing one counts: the
+    token's default comes from a repository setting the gate cannot see."""
+    if perms is None:
+        return True
+    if isinstance(perms, str):
+        return perms == "write-all"
+    return isinstance(perms, dict) and any(v == "write" for v in perms.values())
+
+
+def _uses_line(text, ref):
+    return next((n for n, t in enumerate(text.splitlines(), 1) if ref in t), 0)
+
+
+def _unpinned(path, text, jname, refs):
+    out = []
+    for ref in refs:
+        if not isinstance(ref, str) or ref.startswith(("./", "docker://")) or PINNED.search(ref):
+            continue
+        out.append(Finding("workflows", "unpinned-action", path, _uses_line(text, ref), "MAJOR",
+                           f"job {jname} has a write token and runs {ref} by tag or branch: "
+                           "a moved tag runs other code with it; pin it by commit (40 hex digits)",
+                           code=ref))
+    return out
+
+
 def scan_workflow(path, text, doc):
-    """MAJOR findings for the run steps of a workflow or composite action
-    (DOC, parsed from TEXT) that pipe under a shell without pipefail. GitHub
+    """MAJOR findings for a workflow or composite action (DOC, parsed from
+    TEXT): run steps that pipe under a shell without pipefail, and, in a
+    job whose token can write, actions not pinned by commit (A4-X1). The
+    pipefail rule: GitHub
     runs a step with no shell as `bash -e {0}`; `shell: bash` adds -o
     pipefail. 33 such steps hid failures in three repositories (A3-X1,
     docs/methodology/stage2/20261225-gate-pipefail)."""
@@ -98,6 +131,9 @@ def scan_workflow(path, text, doc):
     for jname, job in (doc.get("jobs") or {}).items():
         if isinstance(job, dict):
             out += _step_findings(path, text, jname, job.get("steps"), _default_shell(job) or top)
+            if _writes(job["permissions"] if "permissions" in job else doc.get("permissions")):
+                refs = [st.get("uses") for st in job.get("steps") or [] if isinstance(st, dict)]
+                out += _unpinned(path, text, jname, refs + [job.get("uses")])
     return out
 
 
