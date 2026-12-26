@@ -42,6 +42,6 @@ with the token. A3-E14 had pinned `setup-oras` by commit only.
 |---|---|---|---|
 | P1 | test-only commit | the four cases that should be found fail; the negative controls (read token, pinned, local, docker) pass | **holds**: 4 failed, 7 passed of the Workflows tests [F, local] |
 | P2 | the rule | `test_gate.py` passes | **holds**: 45 passed, 1 skipped [F, local] |
-| P3 | the rule over the three repositories before the pins | the A4 list and anything it missed | 13 findings in 8 files: the six of A4 and two the audit missed, ELMOS's `release.yml` and `runner-retry.yml` in all three repositories (`actions: write`) [F, local] |
+| P3 | the rule over the three repositories, with ELMOS's `sdk.yml` and `demo-release.yml` already pinned | the rest of the A4 list and anything it missed | 13 findings in 8 files: the other four of A4 (`board-kit.yml`, `r1-demo.yml`, `try-release.yml`, KDAL's `release.yml`) and four the audit missed, ELMOS's `release.yml` and `runner-retry.yml` in all three repositories (`actions: write`) [F, local] |
 | P4 | after the pins | 0 findings | **holds**: 0 in the three repositories [F, local] |
 | P5 | the gate in CI on this pull request | passes | (to fill) |
