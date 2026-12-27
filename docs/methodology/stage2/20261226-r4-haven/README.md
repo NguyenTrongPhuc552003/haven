@@ -18,4 +18,4 @@ three HAVEN defects, all in CI and the gate.
 | H2 | the rule | `test_gate.py` passes | **holds**: 48 passed, 1 skipped [F, local] |
 | H3 | the rule over the three repositories' workflows | no finding (no live step has the forms it now sees) | **holds**: 0 findings [F, local] |
 | H4 | R4-6 and R4-9 in a shell under `bash -eo pipefail` with `gh` stubbed to fail | the guard ends the step; the lookup tries all ten times | **holds** (the same change and simulation as ELMOS, docs/developer/r4-elmos-20261226.md, V4, V5) [F, local] |
-| H5 | the gate in CI on this pull request | passes | (to fill) |
+| H5 | the gate in CI on this pull request | passes | **holds**: haven #324 ci run 51960195561 [F] |
