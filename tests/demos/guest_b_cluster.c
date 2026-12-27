@@ -88,6 +88,28 @@ static void publish(volatile struct guest_b_cluster *c)
 }
 #endif
 
+#ifdef GUEST_B_GPIO
+/* QEMU virt's PL061 (ARM DDI 0190): GPIODATA is addressed through a mask in
+ * address bits [9:2], so a write to base + (mask << 2) changes only the
+ * masked pins; GPIODIR at 0x400 (1 = output). Pin 0 toggles every period
+ * (a 500 Hz square wave for a 1 kHz loop), pin 1 shows the heartbeat. */
+#define GPIO_BASE 0x09030000UL
+#define GPIO_DIR (GPIO_BASE + 0x400UL)
+#define GPIO_PINS 0x3U
+#define GPIO_DATA_PINS (GPIO_BASE + 0xCUL) /* mask 0x3 << 2 */
+
+static void gpio_init(void)
+{
+	*(volatile uint32_t *)GPIO_DIR = GPIO_PINS;
+	*(volatile uint32_t *)GPIO_DATA_PINS = 0U;
+}
+
+static void gpio_period(uint32_t ticks, uint32_t beat)
+{
+	*(volatile uint32_t *)GPIO_DATA_PINS = (ticks & 1U) | ((beat & 1U) * 2U);
+}
+#endif
+
 /* Called from guest_irq_handler for the virtual timer; returns 1 when the
  * interrupt was a control period of this loop (the caller then only EOIs). */
 int guest_b_cluster_tick(void)
@@ -112,6 +134,9 @@ int guest_b_cluster_tick(void)
 	skipped = late / cluster_period;
 	c->misses += (uint32_t)(skipped > 0xffffU ? 0xffffU : skipped);
 	c->beat = c->ticks / BEAT_TICKS;
+#ifdef GUEST_B_GPIO
+	gpio_period(c->ticks, c->beat);
+#endif
 #ifdef GUEST_SHARED_PAGE
 	publish(c);
 #endif
@@ -135,6 +160,9 @@ void guest_b_cluster_run(void)
 	c->period_ns = 1000000000U / CLUSTER_HZ;
 	c->magic = CLUSTER_MAGIC;
 	c->state = 1U;
+#ifdef GUEST_B_GPIO
+	gpio_init();
+#endif
 	__asm__ volatile("isb\n\tmrs %0, cntvct_el0" : "=r"(now));
 	cluster_cval = now + cluster_period;
 	__asm__ volatile("msr cntv_cval_el0, %0" ::"r"(cluster_cval));

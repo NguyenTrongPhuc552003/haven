@@ -78,6 +78,12 @@
 #define SHARED_PAGE_A_IPA 0x71000000UL
 #define SHARED_PAGE_B_IPA 0x64000000UL
 
+/* The cluster's GPIO (HAVEN_GUEST_B_GPIO, cockpit-demo.md W3): QEMU virt's
+ * PL061 (4 KiB at 0x0903_0000), granted to partition B, identity mapped;
+ * B drives pin 0 (the control period) and pin 1 (the heartbeat). */
+#define PART_B_GPIO_BASE 0x09030000UL
+#define PART_B_GPIO_SIZE 0x1000UL
+
 /* Partition A read-only region: 2 MB, one L2 block
  * PA: [0xA4C00000, 0xA4E00000)  IPA: [0x70000000, 0x70200000)
  * Granted read-only so that write-permission drift in the enforced stage-2

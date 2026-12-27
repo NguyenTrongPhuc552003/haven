@@ -124,3 +124,15 @@ void guest_a_shared_test(void)
 			      "PARTITION_A: shared write had no effect\r\n");
 	put("PARTITION_A: shared test done\r\n");
 }
+
+#ifdef GUEST_A_GPIO_POKE
+/* The cluster's GPIO is partition B's (cockpit-demo.md W3): A tries once to
+ * turn B's output pins into inputs (GPIODIR = 0). HAVEN must deny it; if
+ * the store lands, B's pins stop driving, which the host sees. */
+void guest_a_gpio_poke(void)
+{
+	put("PARTITION_A: GPIO write attempted\r\n");
+	*(volatile uint32_t *)0x09030400UL = 0U;
+	put("PARTITION_A: GPIO poke done\r\n");
+}
+#endif
