@@ -69,6 +69,15 @@
 #define SHARED_PA_BASE (PART_B_PA_BASE + PART_B_SIZE)
 #define SHARED_SIZE 0x00400000UL
 
+/* The cluster's shared page (HAVEN_SHARED_PAGE, docs/architecture/
+ * cockpit-demo.md W2b): the first 2 MiB block of the shared memory, written
+ * by partition B at IPA 0x6400_0000 (just above its RAM) and read-only for
+ * partition A at IPA 0x7100_0000 (above A's read-only region). */
+#define SHARED_PAGE_PA SHARED_PA_BASE
+#define SHARED_PAGE_SIZE 0x00200000UL
+#define SHARED_PAGE_A_IPA 0x71000000UL
+#define SHARED_PAGE_B_IPA 0x64000000UL
+
 /* Partition A read-only region: 2 MB, one L2 block
  * PA: [0xA4C00000, 0xA4E00000)  IPA: [0x70000000, 0x70200000)
  * Granted read-only so that write-permission drift in the enforced stage-2

@@ -71,6 +71,10 @@ _guest_start:
         /* Interrupt delivery: the UART interrupt (SPI 33) is ours */
         bl      guest_a_irq_test
         bl      guest_a_duty_test
+#ifdef GUEST_SHARED_PAGE
+        /* The cluster's shared page (guest_a_shared.c, W2b) */
+        bl      guest_a_shared_test
+#endif
         bl      guest_a_load
 
 _guest_halt:
