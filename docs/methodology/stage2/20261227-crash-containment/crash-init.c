@@ -102,6 +102,7 @@ void _start(void)
 		loop_linux();
 	sleep_ns(CRASH_AFTER_S * 1000000000L);
 	say("CRASH-INIT: crashing partition A\n");
+	sleep_ns(100000000L); /* let the tty write the line before the panic */
 	sys5(NR_MOUNT, (long)"proc", (long)"/proc", (long)"proc", 0, 0);
 	fd = sys5(NR_OPENAT, AT_FDCWD, (long)"/proc/sysrq-trigger", O_WRONLY, 0, 0);
 	if (fd >= 0)

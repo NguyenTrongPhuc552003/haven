@@ -53,6 +53,7 @@ CASES = {
 }
 UP, CRASH = "CRASH-INIT: up", "CRASH-INIT: crashing partition A"
 PANIC = "Kernel panic - not syncing"
+SYSRQ = "sysrq: Trigger a crash"  # the kernel's own line for the requested crash
 WINDOW_S = 3.0  # B is sampled this long before and after the panic
 LIMIT_S = int(os.environ.get("CRASH_LIMIT_S", "150"))
 
@@ -176,7 +177,9 @@ def checks(samples, log, min_ticks):
         ("HAVEN started partition B", "partition B started" in log),
         ("Linux reached /init", UP in log),
         ("the baseline loop ran in Linux (LOOP-LINUX beats before the crash)", beats_before >= 2),
-        ("Linux crashed on request", CRASH in log and PANIC in log),
+        # The init's own line can still sit in the tty buffer when the kernel
+        # panics (seen in CI 2026-12-27), so the kernel's sysrq line counts too.
+        ("Linux crashed on request", (CRASH in log or SYSRQ in log) and PANIC in log),
         ("B's cluster record is present and running", last["magic"] == CLUSTER_MAGIC and last["state"] == 1),
         (f"B kept running after the panic (ticks +{up_ticks if post else '?'} in {WINDOW_S:.0f} s, "
          f">= {min_ticks})", bool(post and up_ticks >= min_ticks)),

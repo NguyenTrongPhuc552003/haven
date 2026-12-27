@@ -60,8 +60,28 @@ that means most periods are missed, which K0 is there to show.
 
 ## Results
 
-To be filled from the first CI run (`linux-partition` job, step "Crash
-containment").
+CI, `linux-partition` job, step "Crash containment" (QEMU 8.2.2 on
+ubuntu-24.04, SDK kernel 6.18.0, cortex-a72) [F]. Runs 52129077989 (K1
+only; K0's build failed on a shared build tree, fixed) and the run after
+(both cases). Numbers are B's record over QMP, 3 s windows.
+
+| Case | Linux | B before the crash | B after the crash | B lateness (whole run) | Linux loop |
+| - | - | - | - | - | - |
+| K1, B without a budget (first run) | sysrq crash at 9 s, panic | 1000 periods/s, 0 missed | 999 periods/s, 4 missed | max 3.1 ms; 7851 under 100 us, 261 under 1 ms, 2 under 10 ms | 12 beats, none after the panic |
+| K1 (second run) | same | 1000 periods/s, 0 missed | 998 periods/s, 5 missed | max 2.8 ms; 8122 under 100 us, 47 under 1 ms, 10 under 10 ms | 11 beats, none after the panic |
+| K0, B with the 2 ms per 10 ms budget | same | 296 periods/s, 2117 missed in 3 s | 296 periods/s, 2117 missed in 3 s | max 9.6 ms; 1301 under 100 us, 676 under 10 ms | 11 beats, none after the panic |
+
+Reading [F]: in both cases partition B's loop kept its rate across Linux's
+kernel panic, and the same loop as a Linux process stopped at the panic.
+With HAVEN's default budget, B handled about 30 % of its periods before
+and after the crash alike: the loss comes from B's own budget, not from
+Linux. [I] For a cockpit cluster the budget belongs on the rich partition,
+not on the critical one; K1 is the configuration the demo uses.
+
+The second run failed check 4 once: the init's "crashing partition A"
+line was still in the tty buffer when the kernel panicked (the kernel's
+"sysrq: Trigger a crash" and panic lines were there). Check 4 now accepts
+the kernel's sysrq line, and the init waits 100 ms after its own line.
 
 ## Limits
 
