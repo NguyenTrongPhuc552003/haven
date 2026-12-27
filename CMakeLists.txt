@@ -217,6 +217,12 @@ if(HAVEN_ARCH_ARM64)
         endif()
         target_compile_definitions(haven PRIVATE HAVEN_PART_A_VCPUS=${HAVEN_PART_A_VCPUS})
     endif()
+    # HAVEN_PART_B_BUDGET_OFF: partition B is not throttled (no 2 ms per 10 ms
+    # budget on its CPUs); docs/methodology/stage2/20261227-crash-containment.
+    option(HAVEN_PART_B_BUDGET_OFF "Partition B runs without a CPU time budget" OFF)
+    if(HAVEN_PART_B_BUDGET_OFF)
+        target_compile_definitions(haven PRIVATE HAVEN_PART_B_BUDGET_OFF)
+    endif()
     # Partition B's vCPUs (design B1 of 20261128-partition-b-vcpus), one per
     # CPU from PART_B_CPU; the guest gets a status record and a stack each.
     set(HAVEN_PART_B_VCPUS 1 CACHE STRING "vCPUs of partition B (1 to the platform's PART_B_MAX_VCPUS)")
@@ -341,7 +347,8 @@ if(HAVEN_ARCH_ARM64)
     # Stage-1 MMU off at EL1: all accesses are Device memory, so no
     # unaligned accesses may be generated.
     set_source_files_properties(tests/demos/guest_a_dma.c tests/demos/guest_a_irq.c
-        tests/demos/guest_a_duty.c tests/demos/guest_b_timer.c tests/demos/guest_mmu.c PROPERTIES
+        tests/demos/guest_a_duty.c tests/demos/guest_b_timer.c tests/demos/guest_b_cluster.c
+        tests/demos/guest_mmu.c PROPERTIES
         COMPILE_OPTIONS "${HAVEN_ARM64_CFLAGS};-mstrict-align;-O2"
     )
     # Interference aggressor in partition A: 0 none, 1 CPU loop, 2 memory
@@ -369,8 +376,16 @@ if(HAVEN_ARCH_ARM64)
         COMPILE_FLAGS
         "${HAVEN_ARM64_ASFLAGS} -Iarch/arm64/include -Iinclude"
     )
+    # HAVEN_GUEST_B_CLUSTER: partition B ends in a 1 kHz loop that never stops
+    # (tests/demos/guest_b_cluster.c, docs/methodology/stage2/
+    # 20261227-crash-containment); off, B halts after its tests as before.
+    option(HAVEN_GUEST_B_CLUSTER "Partition B runs the 1 kHz cluster loop after its tests" OFF)
     add_executable(guest_b tests/demos/guest_b_entry.S tests/demos/guest_vectors.S
         tests/demos/guest_b_timer.c tests/demos/guest_mmu.c)
+    if(HAVEN_GUEST_B_CLUSTER)
+        target_sources(guest_b PRIVATE tests/demos/guest_b_cluster.c)
+        target_compile_definitions(guest_b PRIVATE GUEST_B_CLUSTER)
+    endif()
     target_include_directories(guest_b PRIVATE
         ${CMAKE_SOURCE_DIR}/arch/arm64/include
         ${CMAKE_SOURCE_DIR}/include

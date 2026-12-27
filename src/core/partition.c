@@ -419,7 +419,9 @@ static const struct hv_irq_route part_b_spi = {.irq_id = PART_B_SPI_INTID,
  * CPU time budgets  (10 ms period, static allocation)
  *
  *   Partition A: 8 ms / 10 ms  (80% - Linux-class latency-tolerant)
- *   Partition B: 2 ms / 10 ms  (20% - RTOS hard-deadline)
+ *   Partition B: 2 ms / 10 ms  (20% - RTOS hard-deadline), or none with
+ *                HAVEN_PART_B_BUDGET_OFF (B then runs unthrottled on its
+ *                own CPUs; 20261227-crash-containment)
  *
  * Both period_ns > budget_ns satisfies the hv_budget_set() pre-condition.
  * ----------------------------------------------------------------------- */
@@ -430,7 +432,7 @@ static const struct hv_budget part_a_budget = {
 	.budget_ns = 8000000ULL, /*  8 ms */
 };
 
-#ifdef PART_B_SIZE
+#if defined(PART_B_SIZE) && !defined(HAVEN_PART_B_BUDGET_OFF)
 static const struct hv_budget part_b_budget = {
 	.partition_id = PARTITION_B_ID,
 	.period_ns = 10000000ULL, /* 10 ms */
@@ -551,9 +553,11 @@ partition_b_secondary_cpu_init(uint64_t cpu_id)
 	/* The CPU's interrupts and budget are set up before it reports ready,
 	 * so "ready" means enforced (20261201-ready-after-setup); a CPU whose
 	 * budget does not start reports that instead (20261203). */
+#ifndef HAVEN_PART_B_BUDGET_OFF
 	if (!hv_arch_budget_start((uint32_t)cpu_id, part_b_budget.budget_ns,
 				  part_b_budget.period_ns))
 		secondary_fail(cpu_id, PART_FAIL_BUDGET);
+#endif
 
 	/* FINDINGS B3: enter B only on the primary's go; a CPU that reports
 	 * after the primary gave up stops its budget and parks. */
@@ -1186,6 +1190,13 @@ void partitions_launch(void)
 		  (unsigned)(part_a_budget.budget_ns / 1000000U),
 		  (unsigned)(part_a_budget.period_ns / 1000000U));
 #else
+#ifdef HAVEN_PART_B_BUDGET_OFF
+	/* B owns its CPUs and runs unthrottled: the critical partition of the
+	 * crash-containment scene (20261227-crash-containment). */
+	hv_printk("HAVEN: budgets set  A=%ums/%ums  B=off\n",
+		  (unsigned)(part_a_budget.budget_ns / 1000000U),
+		  (unsigned)(part_a_budget.period_ns / 1000000U));
+#else
 	st = hv_budget_set(&part_b_budget);
 	if (st != HV_OK) {
 		hv_panic("partition B budget setup failed");
@@ -1195,6 +1206,7 @@ void partitions_launch(void)
 		  (unsigned)(part_a_budget.period_ns / 1000000U),
 		  (unsigned)(part_b_budget.budget_ns / 1000000U),
 		  (unsigned)(part_b_budget.period_ns / 1000000U));
+#endif
 #endif
 
 #ifdef HAVEN_ARCH_ARM64

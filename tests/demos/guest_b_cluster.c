@@ -1,0 +1,115 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * tests/demos/guest_b_cluster.c - partition B as an "instrument cluster":
+ * a 1 kHz control loop that never ends (APPLICATION-DIRECTION W1).
+ *
+ * Built only with -DHAVEN_GUEST_B_CLUSTER=ON (GUEST_B_CLUSTER). After the
+ * timer test of guest_b_timer.c, vCPU 0 of partition B runs this loop: the
+ * EL1 virtual timer (CNTV, PPI 27) fires on absolute deadlines one period
+ * apart (CNTV_CVAL_EL0 += period, so lateness does not accumulate), and
+ * each interrupt is one control period. Between periods the vCPU waits in
+ * WFI. The loop has no exit: it is what must keep running when partition A
+ * (Linux) crashes (docs/methodology/stage2/20261227-crash-containment).
+ *
+ * Partition B has no UART, so the loop reports through guest_b_cluster in
+ * its own RAM, read by the host over QMP like guest_b_status:
+ *   ticks        periods handled (each a timer interrupt)
+ *   misses       whole periods skipped: a period whose interrupt came more
+ *                than one period late counts the periods it missed
+ *   late_*       delay from the programmed deadline to the handler
+ *   beat         the heartbeat a LED would show: ticks / 500, so it
+ *                toggles at 1 Hz (W3 puts it on a GPIO pin)
+ * In QEMU the timing is the host's, not the board's: the record shows that
+ * the loop runs and roughly how often, not real-time behaviour.
+ *
+ * Timer registers: Arm ARM D24 (CNTV_CTL_EL0 ENABLE bit 0, CNTV_CVAL_EL0).
+ */
+
+#include <stdint.h>
+
+#define CLUSTER_MAGIC 0x48564e43U /* "HVNC" */
+#define CLUSTER_HZ 1000U
+#define BEAT_TICKS 500U
+
+/* Layout read by the host (run_crash.py): 13 32-bit words. */
+struct guest_b_cluster {
+	uint32_t magic;
+	uint32_t state; /* 1 running */
+	uint32_t ticks;
+	uint32_t misses;
+	uint32_t late_max_ns;
+	uint32_t late_hist[5]; /* < 10 us, < 100 us, < 1 ms, < 10 ms, more */
+	uint32_t period_ns;
+	uint32_t beat;
+	uint32_t pad;
+};
+
+volatile struct guest_b_cluster guest_b_cluster
+	__attribute__((section(".data"), used)) = {0};
+
+static volatile uint32_t cluster_active;
+static uint64_t cluster_period;
+static uint64_t cluster_freq;
+static uint64_t cluster_cval;
+
+static uint32_t this_vcpu(void)
+{
+	uint64_t mpidr;
+
+	__asm__ volatile("mrs %0, mpidr_el1" : "=r"(mpidr));
+	return (uint32_t)(mpidr & 0xffU);
+}
+
+/* Called from guest_irq_handler for the virtual timer; returns 1 when the
+ * interrupt was a control period of this loop (the caller then only EOIs). */
+int guest_b_cluster_tick(void)
+{
+	volatile struct guest_b_cluster *c = &guest_b_cluster;
+	uint64_t now, late, ns, skipped;
+
+	if (!cluster_active || this_vcpu() != 0U)
+		return 0;
+	__asm__ volatile("isb\n\tmrs %0, cntvct_el0" : "=r"(now));
+	late = now > cluster_cval ? now - cluster_cval : 0U;
+	ns = late * 1000000000ULL / cluster_freq;
+	c->ticks++;
+	if (ns > c->late_max_ns)
+		c->late_max_ns =
+			(uint32_t)(ns > 0xffffffffULL ? 0xffffffffULL : ns);
+	c->late_hist[ns < 10000U    ? 0 :
+		     ns < 100000U   ? 1 :
+		     ns < 1000000U  ? 2 :
+		     ns < 10000000U ? 3 :
+				      4]++;
+	skipped = late / cluster_period;
+	c->misses += (uint32_t)(skipped > 0xffffU ? 0xffffU : skipped);
+	c->beat = c->ticks / BEAT_TICKS;
+	cluster_cval += cluster_period * (skipped + 1U);
+	__asm__ volatile("msr cntv_cval_el0, %0\n\tisb" ::"r"(cluster_cval));
+	return 1;
+}
+
+/* vCPU 0 only; the other vCPUs of B return and halt as before. */
+void guest_b_cluster_run(void)
+{
+	volatile struct guest_b_cluster *c = &guest_b_cluster;
+	uint64_t now;
+
+	if (this_vcpu() != 0U)
+		return;
+	__asm__ volatile("mrs %0, cntfrq_el0" : "=r"(cluster_freq));
+	cluster_period = cluster_freq / CLUSTER_HZ;
+	if (cluster_period == 0U)
+		cluster_period = 1U;
+	c->period_ns = 1000000000U / CLUSTER_HZ;
+	c->magic = CLUSTER_MAGIC;
+	c->state = 1U;
+	__asm__ volatile("isb\n\tmrs %0, cntvct_el0" : "=r"(now));
+	cluster_cval = now + cluster_period;
+	__asm__ volatile("msr cntv_cval_el0, %0" ::"r"(cluster_cval));
+	__asm__ volatile("msr cntv_ctl_el0, %0\n\tisb" ::"r"(1UL));
+	cluster_active = 1U;
+	__asm__ volatile("msr daifclr, #2" ::: "memory");
+	for (;;)
+		__asm__ volatile("wfi");
+}
