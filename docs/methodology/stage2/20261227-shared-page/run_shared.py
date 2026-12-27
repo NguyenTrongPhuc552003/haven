@@ -157,12 +157,22 @@ def readback(repo, b, d):
         return None
 
 
-def checks_seeded(log, samples):
-    """P2, P3: HAVEN boots (admission passed) and A's store takes effect."""
+def checks_p2(log, samples):
+    """P2: HAVEN boots (admission passed) and A's store takes effect."""
     return [
         ("admission passed (partition B started)", "partition B started" in log),
         ("A's store into the page took effect", "PARTITION_A: shared write took effect" in log),
     ], [tuple(map(int, g)) for g in READ.findall(log)]
+
+
+def checks_p3(log, samples):
+    """P3: HAVEN boots; B's stores into its page are denied, so A never gets
+    a record (expectation corrected after the first run, README)."""
+    return [
+        ("admission passed (partition B started)", "partition B started" in log),
+        ("B's stores into the page were denied", bool(re.search(r"Denied stage-2 violation IPA=0x64000000 .*cpu=2", log))),
+        ("A got no record from B", "PARTITION_A: shared page: no record from partition B" in log),
+    ], []
 
 
 def checks_p1(log, samples):
@@ -201,7 +211,7 @@ def main():
             worst = max(worst, 2)
             continue
         json.dump(samples, open(os.path.join(d, "host.json"), "w"), indent=1)
-        cs, reads = {"P0": checks_p0, "P1": checks_p1}.get(name, checks_seeded)(log, samples)
+        cs, reads = {"P0": checks_p0, "P1": checks_p1, "P2": checks_p2, "P3": checks_p3}[name](log, samples)
         if want_rb is not None:
             cs.append((f"read-back findings {got_rb} (expected {want_rb})", got_rb == want_rb))
         lines += [f"## {name}: {title}", ""] + [f"- {'ok  ' if ok else 'FAIL'} {label}" for label, ok in cs]
