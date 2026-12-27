@@ -99,7 +99,8 @@ jobs:
       - name: Install cross toolchain and QEMU
         run: |
           scripts/ci/apt-install.sh \
-            cmake ninja-build gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu qemu-system-arm
+            cmake ninja-build gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu qemu-system-arm \
+            device-tree-compiler  # read-back (tools/readback) in the shared-page step
       - name: Cross-compile (qemu-direct profile)
         run: |
           cmake --preset arm64-qemu -DHAVEN_BOOT_PROFILE=qemu-direct

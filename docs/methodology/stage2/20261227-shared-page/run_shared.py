@@ -154,6 +154,8 @@ def readback(repo, b, d):
     try:
         return sorted({f[1] for f in json.load(open(os.path.join(out, "readback.json")))["findings"]})
     except (OSError, ValueError, KeyError):
+        print(f"read-back produced no report (exit {p.returncode}); its output ends:")
+        print("\n".join((p.stdout + p.stderr).splitlines()[-15:]))
         return None
 
 
