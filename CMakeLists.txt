@@ -225,6 +225,15 @@ if(HAVEN_ARCH_ARM64)
     endif()
     # HAVEN_GUEST_B_CLUSTER: see guest_b below.
     option(HAVEN_GUEST_B_CLUSTER "Partition B runs the 1 kHz cluster loop after its tests" OFF)
+    # HAVEN_GUEST_B_GPIO: QEMU virt's PL061 granted to partition B, which drives
+    # its period and heartbeat pins from the cluster loop (cockpit-demo.md W3).
+    option(HAVEN_GUEST_B_GPIO "Partition B owns the PL061 GPIO (qemu-virt)" OFF)
+    if(HAVEN_GUEST_B_GPIO)
+        if(NOT PLATFORM STREQUAL "qemu-virt" OR NOT HAVEN_GUEST_B_CLUSTER)
+            message(FATAL_ERROR "HAVEN_GUEST_B_GPIO needs PLATFORM qemu-virt and HAVEN_GUEST_B_CLUSTER=ON")
+        endif()
+        target_compile_definitions(haven PRIVATE HAVEN_GUEST_B_GPIO)
+    endif()
     # HAVEN_SHARED_PAGE: the cluster's single-writer shared page, B writes and
     # A reads (docs/architecture/cockpit-demo.md W2b); qemu-virt only, and B
     # publishes from its cluster loop, so it needs HAVEN_GUEST_B_CLUSTER.
@@ -402,6 +411,12 @@ if(HAVEN_ARCH_ARM64)
     if(HAVEN_GUEST_B_CLUSTER)
         target_sources(guest_b PRIVATE tests/demos/guest_b_cluster.c)
         target_compile_definitions(guest_b PRIVATE GUEST_B_CLUSTER)
+    endif()
+    if(HAVEN_GUEST_B_GPIO)
+        target_compile_definitions(guest_b PRIVATE GUEST_B_GPIO)
+        if(HAVEN_SHARED_PAGE) # A pokes B's GPIO after its shared-page test
+            target_compile_definitions(guest_a PRIVATE GUEST_A_GPIO_POKE)
+        endif()
     endif()
     if(HAVEN_SHARED_PAGE)
         target_sources(guest_a PRIVATE tests/demos/guest_a_shared.c)

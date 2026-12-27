@@ -123,6 +123,15 @@ static const struct hv_mem_region part_b_regions[] = {
 		.size = PART_B_SIZE,
 		.attrs = HV_MEM_RWX,
 	},
+#ifdef HAVEN_GUEST_B_GPIO
+	/* The cluster's GPIO (PL061), B's alone (cockpit-demo.md W3). */
+	{
+		.ipa_base = PART_B_GPIO_BASE,
+		.pa_base = PART_B_GPIO_BASE,
+		.size = PART_B_GPIO_SIZE,
+		.attrs = HV_MEM_DEVICE_RW,
+	},
+#endif
 #ifdef HAVEN_SHARED_PAGE
 	/* The cluster's shared page, written by B, never executable. */
 	{
@@ -1137,6 +1146,10 @@ void partitions_launch(void)
 	hv_printk("HAVEN: partition B mapped PA=0x%lx IPA=0x%lx size=%uMB\n",
 		  (unsigned long)PART_B_PA_BASE, (unsigned long)PART_B_IPA_BASE,
 		  (unsigned)(PART_B_SIZE >> 20));
+#ifdef HAVEN_GUEST_B_GPIO
+	hv_printk("HAVEN: partition B owns the GPIO at PA=0x%lx\n",
+		  (unsigned long)PART_B_GPIO_BASE);
+#endif
 #ifdef HAVEN_SHARED_PAGE
 	hv_printk("HAVEN: shared page PA=0x%lx size=%uMB, B writes at IPA=0x%lx, "
 		  "A reads at IPA=0x%lx\n",

@@ -75,6 +75,10 @@ _guest_start:
         /* The cluster's shared page (guest_a_shared.c, W2b) */
         bl      guest_a_shared_test
 #endif
+#ifdef GUEST_A_GPIO_POKE
+        /* B's GPIO, which A must not reach (guest_a_shared.c, W3) */
+        bl      guest_a_gpio_poke
+#endif
         bl      guest_a_load
 
 _guest_halt:
