@@ -6,11 +6,13 @@
 /* Portable stage-2 permission and memory-type bits for hv_mem_region.attrs.
  * The arch layer translates them into descriptor bits. Every valid value
  * includes HV_MEM_R; attrs == 0 is invalid, so a caller that forgets to state
- * permissions fails at map time instead of receiving an RWX mapping (MM1). */
-#define HV_MEM_R (1ULL << 0) /* readable */
-#define HV_MEM_W (1ULL << 1) /* writable (requires HV_MEM_R) */
-#define HV_MEM_X (1ULL << 2) /* executable (never with HV_MEM_DEVICE) */
-#define HV_MEM_DEVICE (1ULL << 3) /* Device nGnRE; clear = Normal WB */
+ * permissions fails at map time instead of receiving an RWX mapping (MM1).
+ * Written as hex constants: a shift by a signed literal trips the quality
+ * gate's bugprone-signed-bitwise. */
+#define HV_MEM_R 0x1ULL /* readable */
+#define HV_MEM_W 0x2ULL /* writable (requires HV_MEM_R) */
+#define HV_MEM_X 0x4ULL /* executable (never with HV_MEM_DEVICE) */
+#define HV_MEM_DEVICE 0x8ULL /* Device nGnRE; clear = Normal WB */
 #define HV_MEM_VALID_MASK (HV_MEM_R | HV_MEM_W | HV_MEM_X | HV_MEM_DEVICE)
 
 #define HV_MEM_RWX (HV_MEM_R | HV_MEM_W | HV_MEM_X) /* guest RAM */
@@ -21,7 +23,7 @@
  * region that is also shared and covers the same PA range, with at most one
  * of the two writable (single writer). A shared region is Normal memory and
  * never executable, and no DMA window may target it. */
-#define HV_REGION_SHARED (1ULL << 0)
+#define HV_REGION_SHARED 0x1ULL
 #define HV_REGION_VALID_MASK (HV_REGION_SHARED)
 
 struct hv_mem_region {
