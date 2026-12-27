@@ -119,7 +119,9 @@ def run_case(repo, image, cpio, work, d, extra):
     """One boot; returns (samples, uart text) or raises RuntimeError when it
     cannot judge."""
     runn.build = build_for(extra)
-    b, dtb = runn.prepare(repo, cpio, 2, d, work)
+    case_work = os.path.join(work, os.path.basename(d))  # a fresh build tree per case
+    os.makedirs(case_work, exist_ok=True)
+    b, dtb = runn.prepare(repo, cpio, 2, d, case_work)
     uart = os.path.join(d, "uart.log")
     sock = os.path.join(work, f"qmp-{os.path.basename(d)}.sock")
     for p in (uart, sock):
