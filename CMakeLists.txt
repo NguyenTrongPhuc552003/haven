@@ -223,6 +223,24 @@ if(HAVEN_ARCH_ARM64)
     if(HAVEN_PART_B_BUDGET_OFF)
         target_compile_definitions(haven PRIVATE HAVEN_PART_B_BUDGET_OFF)
     endif()
+    # HAVEN_GUEST_B_CLUSTER: see guest_b below.
+    option(HAVEN_GUEST_B_CLUSTER "Partition B runs the 1 kHz cluster loop after its tests" OFF)
+    # HAVEN_SHARED_PAGE: the cluster's single-writer shared page, B writes and
+    # A reads (docs/architecture/cockpit-demo.md W2b); qemu-virt only, and B
+    # publishes from its cluster loop, so it needs HAVEN_GUEST_B_CLUSTER.
+    option(HAVEN_SHARED_PAGE "Shared page written by partition B, read by partition A" OFF)
+    if(HAVEN_SHARED_PAGE)
+        if(NOT PLATFORM STREQUAL "qemu-virt" OR NOT HAVEN_GUEST_B_CLUSTER)
+            message(FATAL_ERROR "HAVEN_SHARED_PAGE needs PLATFORM qemu-virt and HAVEN_GUEST_B_CLUSTER=ON")
+        endif()
+        target_compile_definitions(haven PRIVATE HAVEN_SHARED_PAGE)
+        # Negative control only: partition A also writable, which admission
+        # must refuse (docs/methodology/stage2/20261227-shared-page, case P1).
+        option(HAVEN_SHARED_PAGE_A_RW "Negative control: partition A may write the shared page" OFF)
+        if(HAVEN_SHARED_PAGE_A_RW)
+            target_compile_definitions(haven PRIVATE HAVEN_SHARED_PAGE_A_RW)
+        endif()
+    endif()
     # Partition B's vCPUs (design B1 of 20261128-partition-b-vcpus), one per
     # CPU from PART_B_CPU; the guest gets a status record and a stack each.
     set(HAVEN_PART_B_VCPUS 1 CACHE STRING "vCPUs of partition B (1 to the platform's PART_B_MAX_VCPUS)")
@@ -347,8 +365,8 @@ if(HAVEN_ARCH_ARM64)
     # Stage-1 MMU off at EL1: all accesses are Device memory, so no
     # unaligned accesses may be generated.
     set_source_files_properties(tests/demos/guest_a_dma.c tests/demos/guest_a_irq.c
-        tests/demos/guest_a_duty.c tests/demos/guest_b_timer.c tests/demos/guest_b_cluster.c
-        tests/demos/guest_mmu.c PROPERTIES
+        tests/demos/guest_a_duty.c tests/demos/guest_a_shared.c tests/demos/guest_b_timer.c
+        tests/demos/guest_b_cluster.c tests/demos/guest_mmu.c PROPERTIES
         COMPILE_OPTIONS "${HAVEN_ARM64_CFLAGS};-mstrict-align;-O2"
     )
     # Interference aggressor in partition A: 0 none, 1 CPU loop, 2 memory
@@ -379,12 +397,16 @@ if(HAVEN_ARCH_ARM64)
     # HAVEN_GUEST_B_CLUSTER: partition B ends in a 1 kHz loop that never stops
     # (tests/demos/guest_b_cluster.c, docs/methodology/stage2/
     # 20261227-crash-containment); off, B halts after its tests as before.
-    option(HAVEN_GUEST_B_CLUSTER "Partition B runs the 1 kHz cluster loop after its tests" OFF)
     add_executable(guest_b tests/demos/guest_b_entry.S tests/demos/guest_vectors.S
         tests/demos/guest_b_timer.c tests/demos/guest_mmu.c)
     if(HAVEN_GUEST_B_CLUSTER)
         target_sources(guest_b PRIVATE tests/demos/guest_b_cluster.c)
         target_compile_definitions(guest_b PRIVATE GUEST_B_CLUSTER)
+    endif()
+    if(HAVEN_SHARED_PAGE)
+        target_sources(guest_a PRIVATE tests/demos/guest_a_shared.c)
+        target_compile_definitions(guest_a PRIVATE GUEST_SHARED_PAGE)
+        target_compile_definitions(guest_b PRIVATE GUEST_SHARED_PAGE)
     endif()
     target_include_directories(guest_b PRIVATE
         ${CMAKE_SOURCE_DIR}/arch/arm64/include

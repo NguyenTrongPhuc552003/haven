@@ -19,6 +19,8 @@
  *   late_*       delay from the programmed deadline to the handler
  *   beat         the heartbeat a LED would show: ticks / 500, so it
  *                toggles at 1 Hz (W3 puts it on a GPIO pin)
+ * With GUEST_SHARED_PAGE each period also publishes ticks, misses, beat and
+ * a gauge value in the shared page (guest_shared.h), which partition A reads.
  * In QEMU the timing is the host's, not the board's: the record shows that
  * the loop runs and roughly how often, not real-time behaviour.
  *
@@ -26,6 +28,11 @@
  */
 
 #include <stdint.h>
+
+#ifdef GUEST_SHARED_PAGE
+#include "guest_shared.h"
+#endif
+
 
 #define CLUSTER_MAGIC 0x48564e43U /* "HVNC" */
 #define CLUSTER_HZ 1000U
@@ -60,6 +67,27 @@ static uint32_t this_vcpu(void)
 	return (uint32_t)(mpidr & 0xffU);
 }
 
+#ifdef GUEST_SHARED_PAGE
+
+/* Publish B's state in the shared page (sequence lock, one writer). */
+static void publish(volatile struct guest_b_cluster *c)
+{
+	volatile struct guest_shared *sh =
+		(volatile struct guest_shared *)SHARED_B_IPA;
+	uint32_t t = (c->ticks / 100U) % 240U; /* 0.1 s steps, 24 s cycle */
+
+	sh->seq++;
+	__asm__ volatile("dmb ishst" ::: "memory");
+	sh->ticks = c->ticks;
+	sh->misses = c->misses;
+	sh->beat = c->beat;
+	sh->speed_kmh = t <= 120U ? t : 240U - t;
+	sh->magic = SHARED_MAGIC;
+	__asm__ volatile("dmb ishst" ::: "memory");
+	sh->seq++;
+}
+#endif
+
 /* Called from guest_irq_handler for the virtual timer; returns 1 when the
  * interrupt was a control period of this loop (the caller then only EOIs). */
 int guest_b_cluster_tick(void)
@@ -84,6 +112,9 @@ int guest_b_cluster_tick(void)
 	skipped = late / cluster_period;
 	c->misses += (uint32_t)(skipped > 0xffffU ? 0xffffU : skipped);
 	c->beat = c->ticks / BEAT_TICKS;
+#ifdef GUEST_SHARED_PAGE
+	publish(c);
+#endif
 	cluster_cval += cluster_period * (skipped + 1U);
 	__asm__ volatile("msr cntv_cval_el0, %0\n\tisb" ::"r"(cluster_cval));
 	return 1;

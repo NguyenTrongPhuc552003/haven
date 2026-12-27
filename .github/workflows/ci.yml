@@ -133,6 +133,10 @@ jobs:
         run: python3 scripts/qemu/partition-b-check.py build-psci-b2 max --b-vcpus 2
       # A with 3 vCPUs would share CPU 3 with B's vCPU 1: refused at
       # compile time (row P4).
+      # The cluster's shared page: B writes, A reads, A's store refused; and
+      # two writers refused at boot (docs/methodology/stage2/20261227-shared-page).
+      - name: Shared page (single writer) and its negative control
+        run: python3 docs/methodology/stage2/20261227-shared-page/run_shared.py "$PWD" build/shared
       - name: Partition A 3 vCPUs with B 2 vCPUs is refused
         run: |
           cmake --preset arm64-qemu -B build-p4 -DHAVEN_BOOT_PROFILE=qemu-psci \

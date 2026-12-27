@@ -96,6 +96,23 @@ static const struct hv_mem_region part_a_regions[] = {
 		.attrs = HV_MEM_R,
 	},
 #endif
+#ifdef HAVEN_SHARED_PAGE
+	/* The cluster's shared page, read-only here: B is its only writer
+	 * (cockpit-demo.md W2b; single-writer rule in core/mm/stage2.c). */
+	{
+		.ipa_base = SHARED_PAGE_A_IPA,
+		.pa_base = SHARED_PAGE_PA,
+		.size = SHARED_PAGE_SIZE,
+#ifdef HAVEN_SHARED_PAGE_A_RW
+		/* Negative control only: a second writer, which admission
+		 * must refuse (20261227-shared-page, case P1). */
+		.attrs = HV_MEM_R | HV_MEM_W,
+#else
+		.attrs = HV_MEM_R,
+#endif
+		.flags = HV_REGION_SHARED,
+	},
+#endif
 };
 
 #ifdef PART_B_SIZE
@@ -106,6 +123,16 @@ static const struct hv_mem_region part_b_regions[] = {
 		.size = PART_B_SIZE,
 		.attrs = HV_MEM_RWX,
 	},
+#ifdef HAVEN_SHARED_PAGE
+	/* The cluster's shared page, written by B, never executable. */
+	{
+		.ipa_base = SHARED_PAGE_B_IPA,
+		.pa_base = SHARED_PAGE_PA,
+		.size = SHARED_PAGE_SIZE,
+		.attrs = HV_MEM_R | HV_MEM_W,
+		.flags = HV_REGION_SHARED,
+	},
+#endif
 };
 #endif
 
@@ -308,7 +335,7 @@ static hv_u64 apply_dma_grants(hv_u32 partition_id)
 static const struct hv_partition_mem part_b_mem_cfg = {
 	.partition_id = PARTITION_B_ID,
 	.regions = part_b_regions,
-	.region_count = 1U,
+	.region_count = sizeof(part_b_regions) / sizeof(part_b_regions[0]),
 };
 #endif
 
@@ -1110,6 +1137,13 @@ void partitions_launch(void)
 	hv_printk("HAVEN: partition B mapped PA=0x%lx IPA=0x%lx size=%uMB\n",
 		  (unsigned long)PART_B_PA_BASE, (unsigned long)PART_B_IPA_BASE,
 		  (unsigned)(PART_B_SIZE >> 20));
+#ifdef HAVEN_SHARED_PAGE
+	hv_printk("HAVEN: shared page PA=0x%lx size=%uMB, B writes at IPA=0x%lx, "
+		  "A reads at IPA=0x%lx\n",
+		  (unsigned long)SHARED_PAGE_PA, (unsigned)(SHARED_PAGE_SIZE >> 20),
+		  (unsigned long)SHARED_PAGE_B_IPA,
+		  (unsigned long)SHARED_PAGE_A_IPA);
+#endif
 #else
 	/* Owner decision (D5): no partition B until it has its own record. */
 	hv_printk("HAVEN: partition B not started: no memory on this "
