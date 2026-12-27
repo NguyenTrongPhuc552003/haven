@@ -287,9 +287,22 @@ jobs:
         env:
           IMAGE: ${{ steps.lp.outputs.image }}
         run: python3 docs/methodology/stage2/20261227-crash-containment/run_crash.py "$PWD" "$IMAGE" build/crash
+      # The R1 demo bundle's scene D2 from the bundle's own files, as
+      # r1-demo.yml runs it (a placeholder stands in for the try archive).
+      - name: Demo bundle, scene D2 from the bundle
+        env:
+          IMAGE: ${{ steps.lp.outputs.image }}
+        run: |
+          set -o pipefail
+          echo placeholder > build/try-placeholder.tar.gz
+          python3 scripts/release/make-demo-bundle.py "$PWD" "$PWD/kdal" "$IMAGE" "$PWD/kdal/kdal.ko" \
+            build/try-placeholder.tar.gz build/demo-dist | tee build/demo-path
+          mkdir -p build/demo && tar -xzf "$(cat build/demo-path)" -C build/demo
+          (cd build/demo/* && sha256sum -c --quiet MANIFEST.sha256)
+          python3 build/demo/*/run-scene-d2.py build/scene-d2
       - name: Show the UART logs on failure
         if: failure()
-        run: for f in build/linux-runs/N*/uart.log build/linux-max/N*/uart.log build/linux-b2/N*/uart.log build/crash/K*/uart.log; do [ -f "$f" ] || continue; echo "== $f"; tail -60 "$f"; done
+        run: for f in build/linux-runs/N*/uart.log build/linux-max/N*/uart.log build/linux-b2/N*/uart.log build/crash/K*/uart.log build/scene-d2/K1/uart.log; do [ -f "$f" ] || continue; echo "== $f"; tail -60 "$f"; done
 
   ci-ok:
     name: ci ok

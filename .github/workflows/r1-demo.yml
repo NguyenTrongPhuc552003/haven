@@ -44,6 +44,7 @@ jobs:
     outputs:
       digest: ${{ steps.push.outputs.digest }}
       scene-d: ${{ steps.scene.outputs.summary }}
+      scene-d2: ${{ steps.scene2.outputs.summary }}
     env:
       TAG: ${{ inputs.tag }}
       TRY_TAG: ${{ inputs.try-tag }}
@@ -79,9 +80,15 @@ jobs:
           set -o pipefail
           python3 build/unpacked/*/run-scene-d.py build/scene-d | tee build/scene-d.log
           echo "summary=$(qemu-system-aarch64 --version | sed -n 1p): $(grep -E '^N = [23]: (OK|FAIL)' build/scene-d.log | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
+      - name: Scene D2 from the bundle, Ubuntu's QEMU (the cluster survives the crash)
+        id: scene2
+        run: |
+          set -o pipefail
+          python3 build/unpacked/*/run-scene-d2.py build/scene-d2 | tee build/scene-d2.log
+          echo "summary=$(grep -E '^D2: (OK|FAIL)' build/scene-d2.log)" >> "$GITHUB_OUTPUT"
       - name: Show the UART logs on failure
         if: failure()
-        run: for f in build/scene-d/N*/uart.log; do echo "== $f"; tail -40 "$f"; done
+        run: for f in build/scene-d/N*/uart.log build/scene-d2/K1/uart.log; do [ -f "$f" ] || continue; echo "== $f"; tail -40 "$f"; done
       # A package this public repository's workflow creates is public: push
       # nothing private before an anonymous fetch of a harmless probe is
       # refused (amendment 2 of the record)
@@ -148,6 +155,7 @@ jobs:
       try: ${{ steps.t.outputs.summary }}
       qemu: ${{ steps.t.outputs.qemu }}
       scene-d: ${{ steps.d.outputs.summary }}
+      scene-d2: ${{ steps.d2.outputs.summary }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: QEMU and dtc
@@ -181,9 +189,15 @@ jobs:
           (cd demo/* && shasum -a 256 -c --quiet MANIFEST.sha256)
           python3 demo/*/run-scene-d.py "$PWD/scene-d" | tee scene-d.log
           echo "summary=$(grep -E '^N = [23]: (OK|FAIL)' scene-d.log | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
+      - name: Scene D2 from the package (the cluster survives the crash)
+        id: d2
+        run: |
+          set -o pipefail
+          python3 demo/*/run-scene-d2.py "$PWD/scene-d2" | tee scene-d2.log
+          echo "summary=$(grep -E '^D2: (OK|FAIL)' scene-d2.log)" >> "$GITHUB_OUTPUT"
       - name: Show the UART logs on failure
         if: failure()
-        run: for f in scene-d/N*/uart.log; do echo "== $f"; tail -40 "$f"; done
+        run: for f in scene-d/N*/uart.log scene-d2/K1/uart.log; do [ -f "$f" ] || continue; echo "== $f"; tail -40 "$f"; done
 
   summary:
     name: both results in the run's summary
@@ -199,8 +213,10 @@ jobs:
           MAC_QEMU: ${{ needs.test-macos.outputs.qemu }}
           MAC_TRY: ${{ needs.test-macos.outputs.try }}
           MAC_D: ${{ needs.test-macos.outputs.scene-d }}
+          LINUX_D2: ${{ needs.build.outputs.scene-d2 }}
+          MAC_D2: ${{ needs.test-macos.outputs.scene-d2 }}
         run: |
           printf '%s\n' "# R1 demo bundle $TAG" "" "Private package $PACKAGE:$TAG ($DIGEST), built from $GITHUB_SHA." "" \
-            "- Ubuntu, scene D: ${LINUX_D:-no output}" \
-            "- macOS (${MAC_QEMU:-?}), $MAC: scenes A to C: ${MAC_TRY:-no output}; scene D: ${MAC_D:-no output}" | tee -a "$GITHUB_STEP_SUMMARY"
+            "- Ubuntu, scene D: ${LINUX_D:-no output}; scene D2: ${LINUX_D2:-no output}" \
+            "- macOS (${MAC_QEMU:-?}), $MAC: scenes A to C: ${MAC_TRY:-no output}; scene D: ${MAC_D:-no output}; scene D2: ${MAC_D2:-no output}" | tee -a "$GITHUB_STEP_SUMMARY"
           [ "$MAC" = success ]
