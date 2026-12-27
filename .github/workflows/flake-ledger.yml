@@ -1,0 +1,50 @@
+# A weekly ledger of the ecosystem's runs on main: runner misses apart from
+# failures (A4-X4, docs/methodology/stage2/20261227-flake-ledger/README.md).
+# About one macOS run in five ends red because no hosted runner was
+# acquired; this run is red only when a step failed somewhere on main.
+name: flake ledger
+
+on:
+  schedule:
+    - cron: "47 6 * * 1" # Mondays 06:47 UTC, after the weekly deep checks
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/flake-ledger.yml"
+      - "scripts/ci/flake-ledger.py"
+      - "scripts/ci/test_flake_ledger.py"
+
+permissions:
+  contents: read
+  actions: read
+  checks: read
+
+# bash, not GitHub's default `bash -e {0}`: with `shell: bash` a step runs
+# under `-eo pipefail`, so a failing command before a pipe fails the step
+# (A3-X1, the audit of 2026-12-21)
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  ledger:
+    name: runs on main, last 7 days
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+      - name: Unit tests
+        run: python3 -m unittest -v scripts/ci/test_flake_ledger.py
+      # a pull request shows the table but is not held back by main's runs
+      - name: The ledger
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ github.event_name == 'pull_request' && '--no-fail' || '' }}
+        run: |
+          # shellcheck disable=SC2086 # MODE is one flag or none
+          python3 scripts/ci/flake-ledger.py $MODE \
+            NguyenTrongPhuc552003/haven NguyenTrongPhuc552003/kdal NguyenTrongPhuc552003/elmos |
+            tee -a "$GITHUB_STEP_SUMMARY"
