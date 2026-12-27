@@ -54,7 +54,7 @@ CASES = {
 UP, CRASH = "CRASH-INIT: up", "CRASH-INIT: crashing partition A"
 PANIC = "Kernel panic - not syncing"
 WINDOW_S = 3.0  # B is sampled this long before and after the panic
-LIMIT_S = 150
+LIMIT_S = int(os.environ.get("CRASH_LIMIT_S", "150"))
 
 
 def build_for(extra):
