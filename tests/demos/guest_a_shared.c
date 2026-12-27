@@ -26,7 +26,7 @@
 static void put(const char *s)
 {
 	while (*s) {
-		while (*(volatile uint32_t *)UART_FR & (1U << 5))
+		while (*(volatile uint32_t *)UART_FR & 0x20U) /* TXFF */
 			;
 		*(volatile uint32_t *)UART_BASE = (uint32_t)(unsigned char)*s++;
 	}
