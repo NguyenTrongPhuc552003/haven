@@ -136,6 +136,38 @@ static hv_u8 hv_share_allowed(const struct hv_mem_region *a,
 	return 1U;
 }
 
+/* No PA overlap between region (about to join partition_id) and another
+ * partition's regions, except one single-writer share. */
+static hv_status_t check_other_partitions(hv_u32 partition_id,
+					  const struct hv_mem_region *region)
+{
+	hv_u32 sharers = 0U;
+	hv_u32 j;
+
+	for (j = 1U; j < HV_MAX_PARTITIONS; ++j) {
+		hv_u32 k;
+
+		if (j == partition_id || stage2_partition_mapped[j] == 0U) {
+			continue;
+		}
+
+		for (k = 0U; k < stage2_partition_region_count[j]; ++k) {
+			const struct hv_mem_region *other =
+				&stage2_partition_regions[j][k];
+
+			if (hv_region_overlaps_pa(region, other) == 0U) {
+				continue;
+			}
+			if (hv_share_allowed(region, other) == 0U ||
+			    ++sharers > 1U) {
+				return HV_EPERM;
+			}
+		}
+	}
+
+	return HV_OK;
+}
+
 /* Check regions about to be added to a partition: valid attributes and
  * flags, page alignment, no wrap, no IPA overlap with each other or with
  * the partition's existing regions, and no PA overlap with another
@@ -186,33 +218,8 @@ static hv_status_t validate_new_regions(hv_u32 partition_id,
 			}
 		}
 
-		{
-			hv_u32 sharers = 0U;
-
-			for (j = 1U; j < HV_MAX_PARTITIONS; ++j) {
-				hv_u32 k;
-
-				if (j == partition_id ||
-				    stage2_partition_mapped[j] == 0U) {
-					continue;
-				}
-
-				for (k = 0U;
-				     k < stage2_partition_region_count[j]; ++k) {
-					const struct hv_mem_region *other =
-						&stage2_partition_regions[j][k];
-
-					if (hv_region_overlaps_pa(region,
-								  other) == 0U) {
-						continue;
-					}
-					if (hv_share_allowed(region, other) ==
-						    0U ||
-					    ++sharers > 1U) {
-						return HV_EPERM;
-					}
-				}
-			}
+		if (check_other_partitions(partition_id, region) != HV_OK) {
+			return HV_EPERM;
 		}
 	}
 
