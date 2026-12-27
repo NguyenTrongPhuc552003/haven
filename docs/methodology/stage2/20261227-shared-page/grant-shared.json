@@ -1,0 +1,91 @@
+{
+ "source": "Claude, 2026-12-27: grant-demo-cpus.json (the try bundle's grant, owner-approved lineage) for the cockpit build of 20261227-shared-page: the cluster's shared page in both partitions (A read-only, B the single writer, both shared), and no HAVEN timer PPI on CPU 2 because partition B runs without a budget (HAVEN_PART_B_BUDGET_OFF). Owner approved the application direction on 2026-12-27. No DMA device: QEMU before 9.2 has no SMMU stage 2, so HAVEN withholds the grant there; the run attaches no device and the grant has no stream.",
+ "partitions": {
+  "1": [
+   {
+    "name": "A RAM",
+    "ipa": "0x40000000",
+    "pa": "0x80800000",
+    "size": "0x20000000",
+    "attrs": "RWX"
+   },
+   {
+    "name": "A UART",
+    "ipa": "0x09000000",
+    "pa": "0x09000000",
+    "size": "0x1000",
+    "attrs": "DEVICE_RW"
+   },
+   {
+    "name": "A RO",
+    "ipa": "0x70000000",
+    "pa": "0xA4C00000",
+    "size": "0x200000",
+    "attrs": "R"
+   },
+   {
+    "name": "A shared page",
+    "ipa": "0x71000000",
+    "pa": "0xA4800000",
+    "size": "0x200000",
+    "attrs": "R",
+    "shared": true
+   }
+  ],
+  "2": [
+   {
+    "name": "B RAM",
+    "ipa": "0x60000000",
+    "pa": "0xA0800000",
+    "size": "0x04000000",
+    "attrs": "RWX"
+   },
+   {
+    "name": "B shared page",
+    "ipa": "0x64000000",
+    "pa": "0xA4800000",
+    "size": "0x200000",
+    "attrs": "RW",
+    "shared": true
+   }
+  ]
+ },
+ "smmu": {
+  "enabled": true,
+  "streams": {},
+  "allowed_unenforced": []
+ },
+ "gic": {
+  "maintenance_ppi": 25,
+  "cpus": {
+   "0": 1,
+   "1": 0,
+   "2": 2,
+   "3": 0
+  },
+  "spis": {
+   "33": {
+    "partition": 1,
+    "cpu": 0
+   },
+   "106": {
+    "partition": 0,
+    "cpu": 0
+   }
+  },
+  "ppis": {
+   "2": [
+    27
+   ]
+  },
+  "priority": {
+   "haven": "0x40",
+   "partition": "0xa0"
+  },
+  "haven_ppis": {
+   "0": [
+    26
+   ]
+  }
+ }
+}

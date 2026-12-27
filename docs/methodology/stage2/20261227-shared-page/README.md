@@ -1,4 +1,4 @@
-# The cluster's shared page on QEMU (W2b)
+# The cluster's shared page on QEMU (W2b, W2c)
 
 **Status:** done 2026-12-27; local run and CI. Design:
 `docs/architecture/cockpit-demo.md` section 2; the admission rule is W2a
@@ -21,7 +21,23 @@ refusing a second writer?
 | Reader | bare-metal A (`tests/demos/guest_a_shared.c`): waits for the record, reads it twice 1 s apart, then stores one word at IPA 0x7100_0100 and reads it back |
 | Host | reads the page's PA over QMP every 0.5 s |
 
-Run: `run_shared.py HAVEN_REPO OUT [P0,P1]`.
+Run: `run_shared.py HAVEN_REPO OUT [P0,P1,P2,P3]`. Read-back (W2c) uses
+`grant-shared.json`: the try bundle's grant (`20261108-el3-readback/
+grant-demo-cpus.json`) with the page in both partitions (`"shared": true`),
+no HAVEN timer PPI on CPU 2 (B has no budget) and no DMA device (QEMU
+before 9.2 has no SMMU stage 2, so HAVEN would withhold it).
+
+| Case | Change | Admission | Expected |
+| - | - | - | - |
+| P0 | none | passes | the checks below; read-back finds nothing |
+| P1 | `HAVEN_SHARED_PAGE_A_RW` (two writers in G) | refuses B | B never starts |
+| P2 | seeded: `hv_s2_hw_attrs` maps every region writable (MM1 again) | passes (G has one writer) | A's store takes effect; read-back: access drift and shared writer drift |
+| P3 | seeded: writer and reader swapped in G (A writes, B reads) | passes (still one writer) | B's stores denied, A gets no record; read-back: access drift and shared writer drift |
+
+Read-back's relation (`compare_aliases`, `tools/readback/readback.py`): an
+alias between partitions is allowed only inside a range both grant as
+shared; for each such range, H must give write permission to exactly the
+grant's single writer. Unit tests: `tools/readback/test_shared_alias.py`.
 
 ## Checks
 
@@ -44,6 +60,18 @@ misses come from the host (two cores for four QEMU vCPUs), not from the
 page. CI: the step "Shared page (single writer) and its negative control"
 in the `arm64-qemu` job.
 
+Read-back and the seeded cases, local 2026-12-27 [F]: P0 read-back
+"enforced state matches the grant"; P2 and P3 boot normally (admission
+cannot see either fault) and read-back reports access drift and shared
+writer drift for both. In P2, A's store into the page takes effect. P3's
+first run failed one check written in advance ("A's store took effect"):
+B's stores are denied (31 denials logged), so B never publishes and A,
+finding no record within 15 s, never tries its store. The expectation was
+wrong, not the system; P3 now checks the denials and the missing record.
+This is the RQ-A pattern on the use case: two configuration faults that
+pass the configuration check, one of which (P3) silently cuts the cluster
+off from the HMI, and both found only by reading the enforced state.
+
 ## Limits
 
 - Partition A here is the bare-metal guest; Linux reading the page (the
@@ -51,6 +79,8 @@ in the `arm64-qemu` job.
 - QEMU models no caches: on the board, A must map the page cacheable and
   B's writes must be visible to A's cluster (both partitions use Normal
   write-back, inner shareable) [I]; the board run checks it.
-- Read-back of the page's permissions (H: exactly one writer) is W2c; the
-  grant files of the existing read-back runs do not include the page,
+- The grant files of the earlier read-back runs do not include the page,
   because the option is off there.
+- P2 and P3 are hand-made faults, written by the same author as the
+  checker; they enter the evaluation campaign with held-out variants (W4)
+  before they count as evidence for RQ-A.

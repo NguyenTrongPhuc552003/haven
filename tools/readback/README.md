@@ -29,7 +29,10 @@ tools/readback/readback.py build grant.json out/ --cpu cortex-a72 \
 
 Finding classes: missing binding, extent, association, access, execute,
 memory-type, shareability and access-flag drift, extra binding,
-cross-partition alias, SMMU enable drift, DMA enforcement drift, extra stream
+cross-partition alias (a physical range two partitions reach, unless both
+grant it as `"shared": true`), shared writer drift (a shared range that H
+lets more than one partition write, or another partition than the grant's
+single writer), SMMU enable drift, DMA enforcement drift, extra stream
 binding (a stream entry that lets DMA through without a grant), DMA extent
 drift (a translated device reaches more than its granted window), DMA missing
 binding (part of the window is not mapped), DMA association drift (a window

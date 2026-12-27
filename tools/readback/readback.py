@@ -787,6 +787,53 @@ def compare_stage2(h, grants):
     return f
 
 
+def shared_ranges(grant_parts):
+    """{(pa, size): {partition: writable}} for each physical range that at
+    least two partitions grant as shared (format 1 `"shared": true`)."""
+    out = {}
+    for pid, regions in grant_parts.items():
+        for r in regions:
+            if r.get("shared"):
+                out.setdefault((int(r["pa"], 16), int(r["size"], 16)), {})[str(pid)] = "W" in r["attrs"]
+    return {k: v for k, v in out.items() if len(v) >= 2}
+
+
+def compare_aliases(parts, grant_parts):
+    """Cross-partition aliases in H (parts: partition -> leaves with pa, size,
+    s2ap). An alias inside a range both partitions grant as shared is
+    allowed; for every such range, H must give write permission to at most
+    one partition, and to the one the grant names (W2c of
+    docs/architecture/cockpit-demo.md)."""
+    f = []
+    shared = shared_ranges(grant_parts)
+
+    def share_of(pa, size, pid):
+        return next((k for k, who in shared.items()
+                     if k[0] <= pa and pa + size <= k[0] + k[1] and str(pid) in who), None)
+
+    items = [(str(p), r) for p, h in parts.items() for r in h]
+    for i, (p1, r1) in enumerate(items):
+        for p2, r2 in items[i + 1:]:
+            a1, s1, a2, s2 = r1["pa"], r1["size"], r2["pa"], r2["size"]
+            if p1 == p2 or not (a1 < a2 + s2 and a2 < a1 + s1):
+                continue
+            k = share_of(a1, s1, p1)
+            if k is not None and k == share_of(a2, s2, p2):
+                continue
+            f.append(("*", "cross-partition alias", f"PA {max(a1, a2):#x} reachable from {p1} and {p2}"))
+    for (pa, size), want in sorted(shared.items()):
+        writers = sorted(str(p) for p, h in parts.items()
+                         if any(r["pa"] < pa + size and pa < r["pa"] + r["size"] and r["s2ap"] & 2 for r in h))
+        granted = sorted(p for p, w in want.items() if w)
+        name = f"shared PA {pa:#x}"
+        if len(writers) > 1:
+            f.append((name, "shared writer drift", f"{len(writers)} writers in H: partitions {', '.join(writers)}"))
+        elif writers != granted[:1] or len(granted) > 1:
+            f.append((name, "shared writer drift", f"writer in H {writers[0] if writers else 'none'}, "
+                      f"granted {', '.join(granted) or 'none'}"))
+    return f
+
+
 # ---------------------------------------------------------------- SMMU
 def dt_smmu_coverage(dts):
     """From QEMU's device tree: SMMU phandles and the PCIe RID->SID map."""
@@ -1629,12 +1676,9 @@ def main():
                   f"memattr={r['memattr']:#x} sh={r['sh']} xn=0b{r['xn']:02b} af={r['af']}")
     el2_findings, report["el2"] = compare_el2(a, snap, report["partitions"])
     findings += el2_findings
-    all_pa = [(p, r["pa"], r["size"]) for p, d in report["partitions"].items()
-              for r in ({"pa": int(x["pa"], 16), "size": int(x["size"], 16)} for x in d["H"])]
-    for i, (p1, a1, s1) in enumerate(all_pa):
-        for p2, a2, s2 in all_pa[i + 1:]:
-            if p1 != p2 and a1 < a2 + s2 and a2 < a1 + s1:
-                findings.append(("*", "cross-partition alias", f"PA {max(a1, a2):#x} reachable from {p1} and {p2}"))
+    parts_h = {p: [{"pa": int(x["pa"], 16), "size": int(x["size"], 16), "s2ap": x["s2ap"]} for x in d["H"]]
+               for p, d in report["partitions"].items()}
+    findings += compare_aliases(parts_h, grant["partitions"])
     if "smmu" in grant:
         if a.dump:  # v17: no QEMU to describe the machine; no DMA-master list (v16 covers granted streams)
             pcie_maps, mmio_with_iommu = [], "n/a (dump)"

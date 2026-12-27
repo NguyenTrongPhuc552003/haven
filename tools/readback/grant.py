@@ -17,6 +17,10 @@ device tree:
 - `haven,target-cpu`: the CPU an SPI is routed to.
 - `haven,ppis`: per-CPU private interrupts the partition owns
   ({"cpu": [intid, ...]}).
+- `haven,shared`: a memory region that one other partition also maps,
+  over the same physical range, with at most one writer (format 1:
+  `"shared": true` on the region; HAVEN's `HV_REGION_SHARED`). FF-A shares
+  memory at run time (FFA_MEM_SHARE); a static share is HAVEN's.
 - `haven,mpidr`: the guest MPIDR of each of the partition's CPUs
   ({"cpu": "0x400"}; format 1: `gic.mpidr`, D4); CPUs of no partition keep
   theirs in the top-level `haven` object.
@@ -74,6 +78,8 @@ def to_v2(v1, level_spis=()):
                 p["device-regions"].append(out)
             else:
                 out["attributes"] = _hex(MEM_ATTRS[r["attrs"]])
+                if r.get("shared"):
+                    out["haven,shared"] = True
                 p["memory-regions"].append(out)
         for sid, s in smmu.get("streams", {}).items():
             if int(s["partition"]) != int(pid):
@@ -154,6 +160,8 @@ def to_v1(v2):
             regions.append({"name": r.get("description", ""), "ipa": _hex(ipa),
                             "pa": _hex(_num(r.get("haven,pa", ipa))), "size": _hex(size),
                             "attrs": mem_inv[_num(r["attributes"])]})
+            if r.get("haven,shared"):
+                regions[-1]["shared"] = True
             cpu_mapped.append((ipa, size))
         for r in p.get("memory-regions", []):
             if "stream-ids" not in r:

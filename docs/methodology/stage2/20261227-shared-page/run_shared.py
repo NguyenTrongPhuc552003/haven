@@ -4,10 +4,15 @@ docs/architecture/cockpit-demo.md): partition B writes, partition A reads,
 A's one store is refused; the host reads the page too.
 
 Usage: run_shared.py HAVEN_REPO OUT [CASES]
-  CASES  comma-separated, default P0,P1:
-         P0  HAVEN_SHARED_PAGE (the design): B writes, A reads only
+  CASES  comma-separated, default all:
+         P0  HAVEN_SHARED_PAGE (the design): B writes, A reads only;
+             read-back against grant-shared.json finds nothing
          P1  negative control, HAVEN_SHARED_PAGE_A_RW: A writable as well,
              two writers, which stage-2 admission must refuse at boot
+         P2  seeded: the arch layer maps read-only regions writable
+             (MM1-like); admission passes, read-back must report it
+         P3  seeded: writer and reader swapped; admission passes,
+             read-back must report it
 Each case builds HAVEN from the repository's HEAD (git archive) for
 qemu-psci with HAVEN_GUEST_B_CLUSTER, HAVEN_PART_B_BUDGET_OFF and
 HAVEN_SHARED_PAGE, and boots the bare-metal partition A (guest_a) beside B.
@@ -35,18 +40,47 @@ SHARED_PA = 0xA4800000  # SHARED_PAGE_PA, src/platform/qemu-virt/memory.h
 SHARED_MAGIC = 0x48564E53
 SFIELDS = ("magic", "seq", "ticks", "misses", "beat", "speed_kmh")
 BASE_FLAGS = ["-DHAVEN_GUEST_B_CLUSTER=ON", "-DHAVEN_PART_B_BUDGET_OFF=ON", "-DHAVEN_SHARED_PAGE=ON"]
+# Mutations of the exported source, each matching exactly once (as
+# 20261102-partition-b/run_partb.py does). Expectations written before the
+# first run of each case.
+ATTRS = "arch/arm64/include/asm/s2_attrs.h"
+PART = "src/core/partition.c"
+MM1 = [(ATTRS, "hw |= ((attrs & HV_MEM_W) != 0U) ? (uint64_t)S2AP_RW :",
+        "hw |= 1 ? (uint64_t)S2AP_RW :")]
+SWAP = [(PART, "#else\n\t\t.attrs = HV_MEM_R,\n#endif\n\t\t.flags = HV_REGION_SHARED,",
+         "#else\n\t\t.attrs = HV_MEM_R | HV_MEM_W,\n#endif\n\t\t.flags = HV_REGION_SHARED,"),
+        (PART, "\t\t.attrs = HV_MEM_R | HV_MEM_W,\n\t\t.flags = HV_REGION_SHARED,\n\t},\n#endif\n};\n#endif",
+         "\t\t.attrs = HV_MEM_R,\n\t\t.flags = HV_REGION_SHARED,\n\t},\n#endif\n};\n#endif")]
+GRANT = os.path.join(HERE, "grant-shared.json")
+# name: (title, extra CMake flags, source edits, read-back finding classes expected, or None for no read-back)
 CASES = {
-    "P0": ("B writes the page, A reads it only", []),
-    "P1": ("negative control: A writable too (two writers)", ["-DHAVEN_SHARED_PAGE_A_RW=ON"]),
+    "P0": ("B writes the page, A reads it only", [], [], []),
+    "P1": ("negative control: A writable too (two writers)", ["-DHAVEN_SHARED_PAGE_A_RW=ON"], [], None),
+    # S5-1 of cockpit-demo.md: MM1 again, the arch layer maps every region
+    # writable. Admission sees one writer and passes; H has two.
+    "P2": ("seeded: the arch layer ignores read-only (MM1-like)", [], MM1,
+           ["access drift", "shared writer drift"]),
+    # Single writer, but the wrong one: A writes, B reads. Admission passes.
+    "P3": ("seeded: writer and reader swapped", [], SWAP, ["access drift", "shared writer drift"]),
 }
 DONE = "PARTITION_A: shared test done"
 REFUSED = "partition B stage-2 mapping failed"
 READ = re.compile(r"PARTITION_A: shared read ticks=(\d+) misses=(\d+) beat=(\d+) speed=(\d+) seq=(\d+)")
 
 
-def build(repo, out, log, extra):
+def mutate(src, edits):
+    for path, old, new in edits:
+        p = os.path.join(src, path)
+        text = open(p).read()
+        if text.count(old) != 1:
+            raise ValueError(f"edit does not match exactly once in {path} (found {text.count(old)})")
+        open(p, "w").write(text.replace(old, new))
+
+
+def build(repo, out, log, extra, edits):
     src = tempfile.mkdtemp(prefix="shared-src-")
     subprocess.run(f"git -C {repo} archive HEAD | tar -x -C {src}", shell=True, check=True)
+    mutate(src, edits)
     with open(log, "w") as fh:
         subprocess.run(f"cmake --preset arm64-qemu -B {out} -DHAVEN_BOOT_PROFILE=qemu-psci "
                        f"{' '.join(BASE_FLAGS + extra)} && cmake --build {out}",
@@ -111,6 +145,38 @@ def checks_p0(log, samples):
     ], reads
 
 
+def readback(repo, b, d):
+    """Read-back of the build against grant-shared.json; the finding classes."""
+    out = os.path.join(d, "readback")
+    p = subprocess.run([sys.executable, os.path.join(repo, "tools", "readback", "readback.py"), b, GRANT, out,
+                        "--wait", "30", "--marker", "shared test done"], capture_output=True, text=True, timeout=300)
+    open(out + ".txt", "w").write(p.stdout + p.stderr)
+    try:
+        return sorted({f[1] for f in json.load(open(os.path.join(out, "readback.json")))["findings"]})
+    except (OSError, ValueError, KeyError):
+        print(f"read-back produced no report (exit {p.returncode}); its output ends:")
+        print("\n".join((p.stdout + p.stderr).splitlines()[-15:]))
+        return None
+
+
+def checks_p2(log, samples):
+    """P2: HAVEN boots (admission passed) and A's store takes effect."""
+    return [
+        ("admission passed (partition B started)", "partition B started" in log),
+        ("A's store into the page took effect", "PARTITION_A: shared write took effect" in log),
+    ], [tuple(map(int, g)) for g in READ.findall(log)]
+
+
+def checks_p3(log, samples):
+    """P3: HAVEN boots; B's stores into its page are denied, so A never gets
+    a record (expectation corrected after the first run, README)."""
+    return [
+        ("admission passed (partition B started)", "partition B started" in log),
+        ("B's stores into the page were denied", bool(re.search(r"Denied stage-2 violation IPA=0x64000000 .*cpu=2", log))),
+        ("A got no record from B", "PARTITION_A: shared page: no record from partition B" in log),
+    ], []
+
+
 def checks_p1(log, samples):
     return [
         ("admission refused partition B (two writers)", REFUSED in log and "HAVEN PANIC" in log),
@@ -124,7 +190,7 @@ def main():
         print(__doc__)
         return 2
     repo, out = (os.path.abspath(x) for x in sys.argv[1:3])
-    names = sys.argv[3].split(",") if len(sys.argv) > 3 else ["P0", "P1"]
+    names = sys.argv[3].split(",") if len(sys.argv) > 3 else list(CASES)
     for tool in ("qemu-system-aarch64", "cmake"):
         if not shutil.which(tool):
             print(f"run_shared: {tool} not found")
@@ -133,20 +199,23 @@ def main():
     work = tempfile.mkdtemp(prefix="shared-")
     lines, worst = ["# Shared page runs (generated by run_shared.py)", ""], 0
     for name in names:
-        title, extra = CASES[name]
+        title, extra, edits, want_rb = CASES[name]
         d = os.path.join(out, name)
         shutil.rmtree(d, ignore_errors=True)
         os.makedirs(d)
         b = os.path.join(work, name)
         try:
-            build(repo, b, os.path.join(d, "build.log"), extra)
-            log, samples = boot(b, d, DONE if name == "P0" else REFUSED, 40 if name == "P0" else 15)
-        except (OSError, ValueError, subprocess.CalledProcessError) as e:
+            build(repo, b, os.path.join(d, "build.log"), extra, edits)
+            log, samples = boot(b, d, REFUSED if name == "P1" else DONE, 15 if name == "P1" else 40)
+            got_rb = None if want_rb is None else readback(repo, b, d)
+        except (OSError, ValueError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
             lines += [f"## {name}: {title}", "", f"cannot judge: {e}", ""]
             worst = max(worst, 2)
             continue
         json.dump(samples, open(os.path.join(d, "host.json"), "w"), indent=1)
-        cs, reads = (checks_p0 if name == "P0" else checks_p1)(log, samples)
+        cs, reads = {"P0": checks_p0, "P1": checks_p1, "P2": checks_p2, "P3": checks_p3}[name](log, samples)
+        if want_rb is not None:
+            cs.append((f"read-back findings {got_rb} (expected {want_rb})", got_rb == want_rb))
         lines += [f"## {name}: {title}", ""] + [f"- {'ok  ' if ok else 'FAIL'} {label}" for label, ok in cs]
         for r in reads:
             lines.append(f"- A read: ticks {r[0]}, misses {r[1]}, beat {r[2]}, speed {r[3]} km/h, seq {r[4]}")
