@@ -23,7 +23,8 @@
  *      cross-partition memory is blocked: Haven catches the stage-2 DABT,
  *      logs the denial, and advances ELR_EL2 by 4 so execution resumes.
  *   3. Runs the virtual timer test (PPI 27, injected by Haven on CPU 2).
- *   4. Halts with a WFI loop.
+ *   4. With GUEST_B_CLUSTER, vCPU 0 runs the 1 kHz cluster loop for ever
+ *      (guest_b_cluster.c); otherwise, and on the other vCPUs, halts in WFI.
  *
  * Each step advances guest_b_status.stage (1 to 5).  An earlier version
  * wrote a 0xDEADBEEF sentinel at IPA 0x60000100, which lies inside B's own
@@ -85,6 +86,12 @@ _guest_b_start:
 
         /* Virtual timer test: stages 4 and 5, result in guest_b_status. */
         bl      guest_b_timer_test
+
+#ifdef GUEST_B_CLUSTER
+        /* The 1 kHz "cluster" loop (guest_b_cluster.c); vCPU 0 never
+         * returns, the others fall through to the halt. */
+        bl      guest_b_cluster_run
+#endif
 
 _guest_b_halt:
         wfi

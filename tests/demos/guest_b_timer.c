@@ -101,6 +101,10 @@ static void probe_sample(void)
 				      4]++;
 }
 
+#ifdef GUEST_B_CLUSTER
+int guest_b_cluster_tick(void); /* guest_b_cluster.c */
+#endif
+
 void guest_b_stage(uint32_t stage)
 {
 	volatile struct guest_b_status *st = &guest_b_status[vcpu()];
@@ -119,6 +123,12 @@ void guest_irq_handler(void)
 
 	__asm__ volatile("mrs %0, icc_iar1_el1" : "=r"(iar));
 	intid = (uint32_t)(iar & 0xffffffU);
+#ifdef GUEST_B_CLUSTER
+	if (intid == VTIMER_INTID && guest_b_cluster_tick()) {
+		__asm__ volatile("msr icc_eoir1_el1, %0\n\tisb" ::"r"(iar));
+		return;
+	}
+#endif
 	if (intid == VTIMER_INTID && *probe_left != 0U) {
 		probe_sample();
 		if (--*probe_left != 0U)

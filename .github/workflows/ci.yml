@@ -272,9 +272,15 @@ jobs:
         run: |
           python3 docs/methodology/stage2/20261128-partition-b-vcpus/run_linux_b2.py "$PWD" "$PWD/kdal" \
             "$IMAGE" "$PWD/kdal/kdal.ko" build/linux-b2
+      # Linux in partition A crashes; partition B's 1 kHz loop keeps running
+      # (docs/methodology/stage2/20261227-crash-containment, cases K1 and K0).
+      - name: Crash containment (Linux panics, partition B continues)
+        env:
+          IMAGE: ${{ steps.lp.outputs.image }}
+        run: python3 docs/methodology/stage2/20261227-crash-containment/run_crash.py "$PWD" "$IMAGE" build/crash
       - name: Show the UART logs on failure
         if: failure()
-        run: for f in build/linux-runs/N*/uart.log build/linux-max/N*/uart.log build/linux-b2/N*/uart.log; do [ -f "$f" ] || continue; echo "== $f"; tail -60 "$f"; done
+        run: for f in build/linux-runs/N*/uart.log build/linux-max/N*/uart.log build/linux-b2/N*/uart.log build/crash/K*/uart.log; do [ -f "$f" ] || continue; echo "== $f"; tail -60 "$f"; done
 
   ci-ok:
     name: ci ok
