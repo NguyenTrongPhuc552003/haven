@@ -17,7 +17,7 @@ and justify the need for a thin, verifiable EL2 hypervisor layer.
 
 | Artifact type      | Path                            |
 | ------------------ | ------------------------------- |
-| Architecture doc   | `docs/architecture/OVERVIEW.md` |
+| Architecture doc   | `docs/archive/2026-05/architecture/OVERVIEW.md` (retired) |
 | Threat model       | `docs/safety/THREAT_MODEL.md`   |
 | Safety assumptions | `docs/safety/ASSUMPTIONS.md`    |
 
@@ -33,7 +33,7 @@ type-1 automotive hypervisors; identify isolation gaps in the prior art.
 
 | Artifact type     | Path                                   |
 | ----------------- | -------------------------------------- |
-| Isolation model   | `docs/architecture/ISOLATION_MODEL.md` |
+| Isolation model   | `docs/archive/2026-05/architecture/ISOLATION_MODEL.md` (retired) |
 | Comparative notes | `docs/roadmap/DESCRIPTION.md`          |
 
 **Acceptance criteria:** Comparative requirements checklist complete;

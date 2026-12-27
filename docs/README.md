@@ -30,7 +30,7 @@ Written in May 2026 for the earlier "spatial and temporal isolation between
 Linux and an RTOS" framing and not yet revised. Each carries a note at the
 top. They will be rewritten or retired as the thesis chapters are written.
 
-- Architecture: `architecture/OVERVIEW.md`, `ISOLATION_MODEL.md`, `THESIS_DEEP_DIVE.md`
+- Architecture: `architecture/OVERVIEW.md`, `ISOLATION_MODEL.md`, `THESIS_DEEP_DIVE.md`: retired on 2026-12-27 to [`archive/2026-05/`](archive/2026-05/README.md)
 - Safety: `safety/THREAT_MODEL.md`, `ASSUMPTIONS.md`
 - Methodology: `EVALUATION_PLAN.md`, `CHAPTER_TRACEABILITY.md`, `BENCHMARK_BASELINE.md`,
   `CI_STRATEGY.md`, `CI_TROUBLESHOOTING.md`, `VIRTUAL_PLATFORM_VALIDATION.md`,
