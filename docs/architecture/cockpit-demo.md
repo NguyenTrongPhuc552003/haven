@@ -71,7 +71,7 @@ held-out variants sealed by hash before scoring, as the charter requires.
 
 | Step | Change | Evidence |
 | - | - | - |
-| W2a | admission rule and host tests | unit tests in `tests/unit` |
+| W2a | admission rule and host tests | `tests/unit/test_stage2_shared.c` (done 2026-12-27: single-writer pairs admitted; two writers, size or base mismatch, one-sided flag, a third partition and ordinary overlaps refused; Device or executable shared regions and unknown flags invalid; DMA windows never on shared memory; four mutants of the rule killed) |
 | W2b | shared region on qemu-virt; B writes, A reads (bare-metal A first, then Linux) | QEMU run, record in `docs/methodology/stage2/` |
 | W2c | read-back's single-writer relation | `tools/readback` tests and a QEMU run |
 | W3 | PL061 to B; A's tree without it | QEMU run |

@@ -47,6 +47,10 @@ haven_test(test_stage2_attrs
     SRCS ${_T}/unit/test_stage2_attrs.c
          ${CORE_STAGE2}
 )
+haven_test(test_stage2_shared
+    SRCS ${_T}/unit/test_stage2_shared.c
+         ${CORE_STAGE2}
+)
 haven_test(test_smmu_ste
     SRCS ${_T}/unit/test_smmu_ste.c
 )
