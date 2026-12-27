@@ -42,6 +42,13 @@ mkdir -p build/tests
 ./build/tests/test_stage2_attrs
 
 "$CC_BIN" -std=c11 -Wall -Wextra -Werror -Iinclude -I. \
+	tests/unit/test_stage2_shared.c \
+	src/core/mm/stage2.c \
+	-o build/tests/test_stage2_shared
+
+./build/tests/test_stage2_shared
+
+"$CC_BIN" -std=c11 -Wall -Wextra -Werror -Iinclude -I. \
 	tests/unit/test_smmu_ste.c \
 	-o build/tests/test_smmu_ste
 

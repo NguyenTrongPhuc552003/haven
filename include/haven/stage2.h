@@ -16,11 +16,20 @@
 #define HV_MEM_RWX (HV_MEM_R | HV_MEM_W | HV_MEM_X) /* guest RAM */
 #define HV_MEM_DEVICE_RW (HV_MEM_DEVICE | HV_MEM_R | HV_MEM_W) /* MMIO */
 
+/* Region flags (hv_mem_region.flags), docs/architecture/cockpit-demo.md.
+ * HV_REGION_SHARED: the region may overlap exactly one other partition's
+ * region that is also shared and covers the same PA range, with at most one
+ * of the two writable (single writer). A shared region is Normal memory and
+ * never executable, and no DMA window may target it. */
+#define HV_REGION_SHARED (1ULL << 0)
+#define HV_REGION_VALID_MASK (HV_REGION_SHARED)
+
 struct hv_mem_region {
 	hv_u64 ipa_base;
 	hv_u64 pa_base;
 	hv_u64 size;
 	hv_u64 attrs; /* HV_MEM_* bits */
+	hv_u64 flags; /* HV_REGION_* bits; 0 for a region of one partition */
 };
 
 struct hv_partition_mem {

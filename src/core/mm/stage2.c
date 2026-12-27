@@ -99,9 +99,47 @@ hv_status_t hv_stage2_init(void)
 	return HV_OK;
 }
 
-/* Check regions about to be added to a partition: valid attributes, page
- * alignment, no wrap, no IPA overlap with each other or with the
- * partition's existing regions, and no PA overlap with another partition. */
+/* A shared region's own constraints: known flags only; shared memory is
+ * Normal and never executable. */
+static hv_u8 hv_region_flags_valid(const struct hv_mem_region *r)
+{
+	if ((r->flags & ~HV_REGION_VALID_MASK) != 0U) {
+		return 0U;
+	}
+
+	if ((r->flags & HV_REGION_SHARED) != 0U &&
+	    (r->attrs & (HV_MEM_DEVICE | HV_MEM_X)) != 0U) {
+		return 0U;
+	}
+
+	return 1U;
+}
+
+/* An overlap between two partitions' regions is allowed only as a single-
+ * writer share: both shared, the same PA range, not both writable. */
+static hv_u8 hv_share_allowed(const struct hv_mem_region *a,
+			      const struct hv_mem_region *b)
+{
+	if ((a->flags & HV_REGION_SHARED) == 0U ||
+	    (b->flags & HV_REGION_SHARED) == 0U) {
+		return 0U;
+	}
+
+	if (a->pa_base != b->pa_base || a->size != b->size) {
+		return 0U;
+	}
+
+	if ((a->attrs & HV_MEM_W) != 0U && (b->attrs & HV_MEM_W) != 0U) {
+		return 0U;
+	}
+
+	return 1U;
+}
+
+/* Check regions about to be added to a partition: valid attributes and
+ * flags, page alignment, no wrap, no IPA overlap with each other or with
+ * the partition's existing regions, and no PA overlap with another
+ * partition except one single-writer share (hv_share_allowed) per region. */
 static hv_status_t validate_new_regions(hv_u32 partition_id,
 					const struct hv_mem_region *regions,
 					hv_u32 count)
@@ -116,7 +154,8 @@ static hv_status_t validate_new_regions(hv_u32 partition_id,
 			return HV_EINVAL;
 		}
 
-		if (hv_stage2_attrs_valid(region->attrs) == 0U) {
+		if (hv_stage2_attrs_valid(region->attrs) == 0U ||
+		    hv_region_flags_valid(region) == 0U) {
 			return HV_EINVAL;
 		}
 
@@ -147,21 +186,31 @@ static hv_status_t validate_new_regions(hv_u32 partition_id,
 			}
 		}
 
-		for (j = 1U; j < HV_MAX_PARTITIONS; ++j) {
-			hv_u32 k;
+		{
+			hv_u32 sharers = 0U;
 
-			if (j == partition_id ||
-			    stage2_partition_mapped[j] == 0U) {
-				continue;
-			}
+			for (j = 1U; j < HV_MAX_PARTITIONS; ++j) {
+				hv_u32 k;
 
-			for (k = 0U; k < stage2_partition_region_count[j];
-			     ++k) {
-				if (hv_region_overlaps_pa(
-					    region,
-					    &stage2_partition_regions[j][k]) !=
-				    0U) {
-					return HV_EPERM;
+				if (j == partition_id ||
+				    stage2_partition_mapped[j] == 0U) {
+					continue;
+				}
+
+				for (k = 0U;
+				     k < stage2_partition_region_count[j]; ++k) {
+					const struct hv_mem_region *other =
+						&stage2_partition_regions[j][k];
+
+					if (hv_region_overlaps_pa(region,
+								  other) == 0U) {
+						continue;
+					}
+					if (hv_share_allowed(region, other) ==
+						    0U ||
+					    ++sharers > 1U) {
+						return HV_EPERM;
+					}
 				}
 			}
 		}
@@ -360,6 +409,10 @@ hv_status_t hv_stage2_partition_contains_pa(hv_u32 partition_id, hv_u64 pa_base,
 		const struct hv_mem_region *region =
 			&stage2_partition_regions[partition_id][i];
 
+		/* Shared memory is never a DMA target (cockpit-demo.md). */
+		if ((region->flags & HV_REGION_SHARED) != 0U) {
+			continue;
+		}
 		if (hv_range_contains(region->pa_base, region->size, pa_base,
 				      size) != 0U) {
 			return HV_OK;
