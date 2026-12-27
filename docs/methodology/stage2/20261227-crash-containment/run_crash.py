@@ -38,9 +38,17 @@ def load(name, path):
     return mod
 
 
-runn = load("runn", os.path.join(HERE, "..", "20261112-multi-vcpu-n", "run_n.py"))
-pbc = load("pbc", os.path.join(REPO_SCRIPTS, "partition-b-check.py"))
-smp1 = runn.smp1
+_DEPS = {}
+
+
+def deps():
+    """run_n.py and partition-b-check.py from the repository, loaded on first
+    use, so the R1 demo bundle can import this file for observe() and
+    report() alone (scripts/release/demo/run-scene-d2.py)."""
+    if not _DEPS:
+        _DEPS["runn"] = load("runn", os.path.join(HERE, "..", "20261112-multi-vcpu-n", "run_n.py"))
+        _DEPS["pbc"] = load("pbc", os.path.join(REPO_SCRIPTS, "partition-b-check.py"))
+    return _DEPS["runn"], _DEPS["pbc"]
 
 CLUSTER_MAGIC = 0x48564E43
 CFIELDS = ("magic", "state", "ticks", "misses", "late_max_ns", "late_lt10us",
@@ -116,25 +124,33 @@ def sample(m, pa):
     return time.time(), read_cluster(m, pa)
 
 
-def run_case(repo, image, cpio, work, d, extra):
-    """One boot; returns (samples, uart text) or raises RuntimeError when it
-    cannot judge."""
+def prepare_case(repo, image, cpio, work, d, extra):
+    """Build one case; returns (QEMU argv with @UART@ and @QMP@, build
+    directory, partition A's DTB, the cluster record's PA)."""
+    runn, pbc = deps()
     runn.build = build_for(extra)
     case_work = os.path.join(work, os.path.basename(d))  # a fresh build tree per case
     os.makedirs(case_work, exist_ok=True)
     b, dtb = runn.prepare(repo, cpio, 2, d, case_work)
+    cmd = runn.smp1.free_boot_cmd(b, image, dtb, cpio, runn.IPA + runn.rc.PA_OFFSET, "@UART@")
+    cmd += ["-qmp", "unix:@QMP@,server=on,wait=off"]
+    nm = shutil.which("aarch64-linux-gnu-nm") or shutil.which("llvm-nm")
+    sym = pbc.symbol(nm, os.path.join(b, "guest_b.elf"), "guest_b_cluster")
+    return cmd, b, dtb, sym - pbc.PART_B_IPA_BASE + pbc.PART_B_PA_BASE
+
+
+def observe(argv, d, pa, qmp_cls, sock_dir=None):
+    """Boot argv (@UART@ and @QMP@ filled in here) and sample B's cluster
+    record before and after Linux's panic. Returns (samples, UART text);
+    raises RuntimeError when it cannot judge."""
     uart = os.path.join(d, "uart.log")
-    sock = os.path.join(work, f"qmp-{os.path.basename(d)}.sock")
+    sock = os.path.join(sock_dir or tempfile.gettempdir(), f"crash-{os.getpid()}-{os.path.basename(d)}.sock")
     for p in (uart, sock):
         if os.path.exists(p):
             os.remove(p)
-    cmd = smp1.free_boot_cmd(b, image, dtb, cpio, runn.IPA + runn.rc.PA_OFFSET, uart)
-    cmd += ["-qmp", f"unix:{sock},server=on,wait=off"]
+    cmd = [a.replace("@UART@", uart).replace("@QMP@", sock) for a in argv]
     with open(os.path.join(d, "qemu-cmd.txt"), "w") as fh:
         fh.write(" ".join(cmd) + "\n")
-    nm = shutil.which("aarch64-linux-gnu-nm") or shutil.which("llvm-nm")
-    sym = pbc.symbol(nm, os.path.join(b, "guest_b.elf"), "guest_b_cluster")
-    pa = sym - pbc.PART_B_IPA_BASE + pbc.PART_B_PA_BASE
     proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     samples = {}
     try:
@@ -143,7 +159,7 @@ def run_case(repo, image, cpio, work, d, extra):
             if os.path.exists(sock):
                 break
             time.sleep(0.1)
-        m = pbc.QMP(sock)
+        m = qmp_cls(sock)
         if not wait_for(uart, UP, proc, deadline):
             raise RuntimeError("Linux did not reach /init")
         while time.time() < deadline and read_cluster(m, pa)["magic"] != CLUSTER_MAGIC:
@@ -159,7 +175,16 @@ def run_case(repo, image, cpio, work, d, extra):
     finally:
         proc.kill()
         proc.wait()
-    return samples, open(uart, errors="replace").read(), pa
+        if os.path.exists(sock):
+            os.remove(sock)
+    return samples, open(uart, errors="replace").read()
+
+
+def run_case(repo, image, cpio, work, d, extra):
+    """One case from source: (samples, UART text, record PA)."""
+    argv, _, _, pa = prepare_case(repo, image, cpio, work, d, extra)
+    samples, log = observe(argv, d, pa, deps()[1].QMP, work)
+    return samples, log, pa
 
 
 def rate(s, a, b):
@@ -189,6 +214,23 @@ def checks(samples, log, min_ticks):
     ], beats_before
 
 
+def report(name, title, samples, log, min_ticks):
+    """(Markdown lines, every check passed) for one case."""
+    cs, beats = checks(samples, log, min_ticks)
+    lines = [f"## {name}: {title}", ""]
+    lines += [f"- {'ok  ' if ok else 'FAIL'} {label}" for label, ok in cs]
+    for a, b, what in (("pre0", "pre1", "before the crash"), ("post0", "post1", "after the crash")):
+        if a in samples and b in samples:
+            r, miss = rate(samples, a, b)
+            lines.append(f"- B {what}: {r:.0f} periods per host second, {miss} missed periods")
+    last = samples.get("post1", samples.get("pre1"))[1]
+    lines.append("- B lateness (whole run): max %d us; < 10 us %d, < 100 us %d, < 1 ms %d, < 10 ms %d, "
+                 ">= 10 ms %d" % (last["late_max_ns"] // 1000, last["late_lt10us"], last["late_lt100us"],
+                                   last["late_lt1ms"], last["late_lt10ms"], last["late_ge10ms"]))
+    lines += [f"- Linux loop: {beats} beats before the crash", ""]
+    return lines, all(ok for _, ok in cs)
+
+
 def main():
     if len(sys.argv) < 4:
         print(__doc__)
@@ -214,21 +256,11 @@ def main():
             lines += [f"## {name}: {title}", "", f"cannot judge: {e}", ""]
             worst = max(worst, 2)
             continue
-        cs, beats = checks(samples, log, min_ticks)
-        json.dump({k: {"t": t, **r} for k, (t, r) in samples.items()} | {"pa": pa, "linux_beats": beats},
+        json.dump({k: {"t": t, **r} for k, (t, r) in samples.items()} | {"pa": pa},
                   open(os.path.join(d, "status.json"), "w"), indent=1)
-        lines += [f"## {name}: {title}", ""]
-        lines += [f"- {'ok  ' if ok else 'FAIL'} {label}" for label, ok in cs]
-        for a, b, what in (("pre0", "pre1", "before the crash"), ("post0", "post1", "after the crash")):
-            if a in samples and b in samples:
-                r, miss = rate(samples, a, b)
-                lines.append(f"- B {what}: {r:.0f} periods per host second, {miss} missed periods")
-        last = samples.get("post1", samples.get("pre1"))[1]
-        lines.append("- B lateness (whole run): max %d us; < 10 us %d, < 100 us %d, < 1 ms %d, < 10 ms %d, "
-                     ">= 10 ms %d" % (last["late_max_ns"] // 1000, last["late_lt10us"], last["late_lt100us"],
-                                       last["late_lt1ms"], last["late_lt10ms"], last["late_ge10ms"]))
-        lines += [f"- Linux loop: {beats} beats before the crash", ""]
-        if not all(ok for _, ok in cs):
+        case_lines, ok = report(name, title, samples, log, min_ticks)
+        lines += case_lines
+        if not ok:
             worst = max(worst, 1)
     lines += ["QEMU timing is the host's: these numbers show that B runs and roughly how often, "
               "not real-time behaviour.", ""]

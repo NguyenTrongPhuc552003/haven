@@ -8,7 +8,9 @@ Writes OUT/haven-r1-demo-<describe>.tar.gz (entries owned by uid 0 with no
 names, times SOURCE_DATE_EPOCH or the commit time) and prints its path.
 Scene D's inputs are built with run_n.py's steps (initramfs, partition A's
 tree and HAVEN for N = 2 and N = 3); each QEMU command is stored as JSON
-with the bundle's file names, for run-scene-d.py.
+with the bundle's file names, for run-scene-d.py. Scene D2 (the cluster
+survives Linux's crash) is case K1 of 20261227-crash-containment, built the
+same way, for run-scene-d2.py.
 """
 import gzip
 import hashlib
@@ -33,6 +35,7 @@ def load(name, *path):
 
 
 run_n = load("run_n", "docs", "methodology", "stage2", "20261112-multi-vcpu-n", "run_n.py")
+run_crash = load("run_crash", "docs", "methodology", "stage2", "20261227-crash-containment", "run_crash.py")
 
 
 def scene_d(repo, ksrc, image, ko, stage, work):
@@ -60,6 +63,34 @@ def scene_d(repo, ksrc, image, ko, stage, work):
         assert not leftover, f"absolute paths left in the command: {leftover}"
         with open(os.path.join(d, "qemu.json"), "w") as f:
             json.dump({"argv": argv}, f, indent=1)
+
+
+def scene_d2(repo, image, stage, work):
+    """Scene D2's files (the cluster survives the crash, case K1 of
+    20261227-crash-containment) under STAGE/scene-d2/K1/; the kernel is
+    scene D's (scene-d/Image)."""
+    d = os.path.join(stage, "scene-d2", "K1")
+    os.makedirs(d)
+    w = os.path.join(work, "d2")
+    os.makedirs(w)
+    cpio = run_crash.initramfs(w)
+    logs = os.path.join(w, "logs")
+    os.makedirs(logs)
+    title, extra, min_ticks = run_crash.CASES["K1"]
+    argv, b, dtb, pa = run_crash.prepare_case(repo, image, cpio, w, logs, extra)
+    for f in ("haven.bin", "guest_b.bin"):
+        shutil.copy(os.path.join(b, f), os.path.join(d, f))
+    shutil.copy(dtb, os.path.join(d, "partition-a.dtb"))
+    shutil.copy(cpio, os.path.join(d, "initramfs.cpio"))
+    names = {f"{b}/haven.bin": "scene-d2/K1/haven.bin", f"{b}/guest_b.bin": "scene-d2/K1/guest_b.bin",
+             dtb: "scene-d2/K1/partition-a.dtb", image: "scene-d/Image", cpio: "scene-d2/K1/initramfs.cpio"}
+    for old, new in names.items():
+        argv = [a.replace(old, new) for a in argv]
+    leftover = [a for a in argv if work in a or os.path.isabs(a.split("file=")[-1].split(",")[0])]
+    assert not leftover, f"absolute paths left in the command: {leftover}"
+    with open(os.path.join(d, "qemu.json"), "w") as f:
+        json.dump({"case": "K1", "title": title, "min_ticks": min_ticks, "cluster_pa": pa, "argv": argv}, f,
+                  indent=1)
 
 
 def manifest(stage):
@@ -108,14 +139,19 @@ def main():
     os.makedirs(os.path.join(stage, "scenes-a-c"))
     try:
         scene_d(repo, ksrc, image, ko, stage, work)
+        scene_d2(repo, image, stage, work)
         shutil.copy(try_archive, os.path.join(stage, "scenes-a-c"))
         for src, dst in (("scripts/qemu/free_boot.py", "tools/free_boot.py"),
                          ("scripts/qemu/linux-partition-check.py", "tools/linux-partition-check.py"),
                          ("scripts/release/demo/run-scene-d.py", "run-scene-d.py"),
+                         ("docs/methodology/stage2/20261227-crash-containment/run_crash.py", "tools/run_crash.py"),
+                         ("scripts/qemu/partition-b-check.py", "tools/partition-b-check.py"),
+                         ("scripts/release/demo/run-scene-d2.py", "run-scene-d2.py"),
                          ("scripts/release/demo/README.md", "README.md"),
                          ("ecosystem.lock.json", "ecosystem.lock.json")):
             shutil.copy(os.path.join(repo, src), os.path.join(stage, dst))
         os.chmod(os.path.join(stage, "run-scene-d.py"), 0o755)
+        os.chmod(os.path.join(stage, "run-scene-d2.py"), 0o755)
         manifest(stage)
         os.makedirs(out, exist_ok=True)
         print(archive(stage, out, epoch))
