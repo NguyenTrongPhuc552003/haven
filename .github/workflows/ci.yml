@@ -138,6 +138,10 @@ jobs:
       # two writers refused at boot (docs/methodology/stage2/20261227-shared-page).
       - name: Shared page (single writer) and its negative control
         run: python3 docs/methodology/stage2/20261227-shared-page/run_shared.py "$PWD" build/shared
+      # Partition B owns the GPIO; a HAVEN fault that maps it into A is found
+      # by read-back (docs/methodology/stage2/20261227-cluster-gpio).
+      - name: Cluster GPIO (B owns the PL061) and its seeded fault
+        run: python3 docs/methodology/stage2/20261227-cluster-gpio/run_gpio.py "$PWD" build/gpio
       - name: Partition A 3 vCPUs with B 2 vCPUs is refused
         run: |
           cmake --preset arm64-qemu -B build-p4 -DHAVEN_BOOT_PROFILE=qemu-psci \
