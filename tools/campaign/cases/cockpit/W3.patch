@@ -1,11 +1,12 @@
 diff --git a/src/core/partition.c b/src/core/partition.c
-index b7c9068..bc51613 100644
+index b7c9068..130f6a6 100644
 --- a/src/core/partition.c
 +++ b/src/core/partition.c
-@@ -1136,6 +1136,14 @@ void partitions_launch(void)
+@@ -1136,6 +1136,16 @@ void partitions_launch(void)
  		"HAVEN: partition A mapped PA=0x%lx IPA=0x%lx size=%uMB + UART MMIO\n",
  		(unsigned long)PART_A_PA_BASE, (unsigned long)PART_A_IPA_BASE,
  		(unsigned)(PART_A_SIZE >> 20));
++#ifdef HAVEN_SHARED_PAGE
 +	{
 +		extern hv_status_t hv_arch_stage2_map(hv_u32, hv_u64, hv_u64, hv_u64,
 +						      hv_u32);
@@ -14,6 +15,7 @@ index b7c9068..bc51613 100644
 +					 SHARED_PAGE_PA - SHARED_PAGE_SIZE,
 +					 SHARED_PAGE_SIZE, HV_MEM_R);
 +	}
++#endif
  
  #ifdef PART_B_SIZE
  	st = hv_stage2_map_partition(&part_b_mem_cfg);
