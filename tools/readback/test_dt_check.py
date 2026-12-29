@@ -140,6 +140,54 @@ class DtCheck(unittest.TestCase):
 
 
 # D3's committed board trees (blobs, so no dtc needed: these run in CI)
+SHARED_GRANT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "docs", "methodology",
+                            "stage2", "20261227-shared-page", "grant-shared.json")
+SHARED_TREE = """/dts-v1/;
+/ { #address-cells = <2>; #size-cells = <2>;
+	memory@40000000 { device_type = "memory"; reg = <0 0x40000000 0 0x20000000>; };
+	memory@71000000 { device_type = "memory"; reg = <0 0x71000000 0 0x200000>; };
+	chosen { linux,initrd-start = <0 0x70000000>; linux,initrd-end = <0 0x70100000>; };
+};
+"""
+
+
+@unittest.skipUnless(shutil.which("dtc"), "dtc not installed")
+class RamKinds(unittest.TestCase):
+    """H5-1 (docs/methodology/stage2/20261229-a5-haven/tools.md): memory nodes
+    and the initramfs need writable, non-shared RAM, not any Normal region."""
+
+    def run_tree(self, text, grant):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "t.dts")
+            with open(p, "w") as f:
+                f.write(text)
+            return dt_check.check(grant, dt_check.load_dt(p), 1, EMULATED)
+
+    def test_shared_page_and_read_only_initrd(self):
+        f, _ = self.run_tree(SHARED_TREE, grant_file.load(SHARED_GRANT))
+        self.assertEqual(sorted(f), [
+            "/chosen: initramfs 0x70000000-0x70100000 in read-only memory of partition 1, "
+            "not writable RAM of its own",
+            "/memory@71000000: memory 0x71000000+0x200000 is shared and read-only memory of partition 1, "
+            "not writable RAM of its own",
+        ])
+
+    def test_writable_shared_is_not_ram_either(self):
+        g = grant_file.load(SHARED_GRANT)
+        g["partitions"]["1"][3]["attrs"] = "RW"  # A's window writable, still shared
+        f, _ = self.run_tree(SHARED_TREE.replace("0x70000000>; linux,initrd-end = <0 0x70100000",
+                                                 "0x48000000>; linux,initrd-end = <0 0x48100000"), g)
+        self.assertEqual(f, ["/memory@71000000: memory 0x71000000+0x200000 is shared memory of partition 1, "
+                             "not writable RAM of its own"])
+
+    def test_own_ram_passes(self):
+        tree = SHARED_TREE.replace('	memory@71000000 { device_type = "memory"; reg = <0 0x71000000 0 0x200000>; };\n',
+                                   "").replace("0x70000000>; linux,initrd-end = <0 0x70100000",
+                                               "0x48000000>; linux,initrd-end = <0 0x48100000")
+        f, _ = self.run_tree(tree, grant_file.load(SHARED_GRANT))
+        self.assertEqual(f, [])
+
+
 D3 = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "docs", "methodology", "stage2",
                   "20261109-board-partition-tree")
 BOARD_EMULATED = [(0x0E010000, 0x10000), (0x0E090000, 0x100000)]

@@ -11,7 +11,13 @@ job, with runner-retry.py's rule for a runner miss:
 
 - runner miss: no steps, and GitHub's "not acquired by Runner" annotation;
 - cancelled: cancelled without that annotation (a person, a newer push);
-- failure: a step failed (or the job failed without a miss).
+- failure: a step failed (or the job failed without a miss), or a run that
+  did not pass has no jobs at all (startup_failure from a workflow file
+  that does not parse; 20261229-a5-haven, H5-5), unless it was cancelled.
+
+Only runs of main itself count: event push, schedule or workflow_dispatch,
+from this repository. `actions/runs?branch=main` also returns
+pull_request runs of forks whose branch is named main (H5-5).
 
 It prints a Markdown table (for the job summary) and the failures, and
 exits 1 when there is a failure, unless --no-fail
@@ -25,6 +31,13 @@ import sys
 
 NO_RUNNER = "not acquired by Runner"  # runner-retry.py's
 RANK = {"ok": 0, "cancelled": 1, "runner miss": 2, "failure": 3}
+MAIN_EVENTS = ("push", "schedule", "workflow_dispatch")
+
+
+def on_main(run, repo):
+    """Is the run one of main itself: pushed, scheduled or dispatched, in repo?"""
+    head = (run.get("head_repository") or {}).get("full_name")
+    return run.get("event") in MAIN_EVENTS and head == repo
 
 
 def classify_job(job):
@@ -41,8 +54,14 @@ def classify_job(job):
     return "failure", failed
 
 
-def classify_run(jobs):
-    """(kind, [(job name, step)] of its failures) for a run's jobs."""
+def classify_run(jobs, conclusion=None):
+    """(kind, [(job name, step)] of its failures) for a run's jobs. A run that
+    did not pass and has no jobs (conclusion given) is a failure, or
+    cancelled if it was cancelled: GitHub never started it."""
+    if not jobs and conclusion not in (None, "success", "skipped", "neutral"):
+        if conclusion == "cancelled":
+            return "cancelled", []
+        return "failure", [(f"no jobs ({conclusion})", "")]
     kinds = [(classify_job(j), j["name"]) for j in jobs]
     worst = max((k for (k, _), _ in kinds), key=RANK.get, default="ok")
     return worst, [(name, step) for (k, step), name in kinds if k == "failure"]
@@ -80,14 +99,14 @@ def ledger(repos, read, since, out):
     for repo in repos:
         per = {}
         for run in read("runs", repo, since):
-            if run.get("status") != "completed":
+            if run.get("status") != "completed" or not on_main(run, repo):
                 continue
             row = per.setdefault(run["name"], {"runs": 0, "ok": 0, "runner miss": 0, "cancelled": 0, "failure": 0})
             row["runs"] += 1
             if run.get("conclusion") in ("success", "skipped", "neutral"):
                 row["ok"] += 1
                 continue
-            kind, failed = classify_run(read("jobs", repo, run["id"]))
+            kind, failed = classify_run(read("jobs", repo, run["id"]), run.get("conclusion"))
             row[kind] += 1
             if kind == "failure":
                 what = ", ".join(f"{n} ({s})" if s else n for n, s in failed)
