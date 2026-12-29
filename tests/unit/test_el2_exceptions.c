@@ -366,7 +366,7 @@ static void test_s2_fault_ipa_source(void)
 	assert(hv_s2_hpfar_valid(ESR(0x24, 0x40 | 0x0F)) == 0);
 	assert(hv_s2_hpfar_valid(ESR(0x20, 0x0D)) == 0);
 	/* A permission fault on a stage-1 walk: HPFAR holds the IPA. */
-	assert(hv_s2_hpfar_valid(ESR(0x24, (1U << 7) | 0x0F)) == 1);
+	assert(hv_s2_hpfar_valid(ESR(0x24, 0x80U | 0x0F)) == 1);
 	TEST_PASS("s2 fault IPA: HPFAR only outside permission faults");
 
 	/* AT S1E1W for a data-abort write (WnR, bit 6), S1E1R otherwise. */

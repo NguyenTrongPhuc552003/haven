@@ -61,7 +61,7 @@ extern void hv_printk(const char *fmt, ...) __attribute__((weak));
  * We catch the whole range and skip the instruction for any stage-2 path. */
 #define ESR_FSC_S2_FIRST 0x04U /* first fault code (translation level 0) */
 #define ESR_FSC_S2_LAST 0x0FU /* last  fault code (permission level 3)  */
-#define ESR_ISS_S1PTW (1U << 7) /* stage-1 page table walk flag */
+#define ESR_ISS_S1PTW 0x80U /* stage-1 page table walk flag (bit 7) */
 #define ESR_ISS_WNR 0x40U /* data abort: write, not read (bit 6) */
 #define ESR_FSC_TYPE_MASK 0x3CU /* fault type without the level */
 #define ESR_FSC_PERM 0x0CU /* permission fault, any level */
