@@ -238,7 +238,10 @@ def build(b, facts, g, seed=None, initrd=None):
     chosen = root.add(N("chosen"))
     # arm64.nomte until gate G3 shows the CIX P1's MTE and tag storage
     # (R2-H3, 20261220-r2-build-ci)
-    chosen.s("bootargs", "earlycon panic=-1 arm64.nomte")
+    # printk.devkmsg=on: KDAL's /init writes its demand report through
+    # /dev/kmsg, one record per line; without it Linux keeps only 10 records
+    # per 5 s per open and drops the rest silently (A5 finding K5-1).
+    chosen.s("bootargs", "earlycon panic=-1 arm64.nomte printk.devkmsg=on")
     if initrd:  # --initrd START SIZE (20261124-loader-cix-p1): where haven-boot.efi loads it
         chosen.c("linux,initrd-start", hi_lo(initrd[0]))
         chosen.c("linux,initrd-end", hi_lo(initrd[0] + initrd[1]))

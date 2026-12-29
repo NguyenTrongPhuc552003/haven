@@ -12,7 +12,7 @@
 	interrupt-parent = <&gic>;
 
 	chosen {
-		bootargs = "earlycon=pl011,0x09000000 console=ttyAMA0 panic=-1";
+		bootargs = "earlycon=pl011,0x09000000 console=ttyAMA0 printk.devkmsg=on panic=-1";
 		stdout-path = "/pl011@9000000";
 	};
 
