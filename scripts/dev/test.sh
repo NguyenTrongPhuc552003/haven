@@ -48,6 +48,13 @@ mkdir -p build/tests
 
 ./build/tests/test_stage2_shared
 
+# The cluster loop's lateness and miss arithmetic (20261229-a5-haven, H5-11)
+"$CC_BIN" -std=c11 -Wall -Wextra -Werror -Iinclude -I. \
+	tests/unit/test_cluster_time.c \
+	-o build/tests/test_cluster_time
+
+./build/tests/test_cluster_time
+
 "$CC_BIN" -std=c11 -Wall -Wextra -Werror -Iinclude -I. \
 	tests/unit/test_smmu_ste.c \
 	-o build/tests/test_smmu_ste

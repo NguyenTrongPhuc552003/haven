@@ -57,7 +57,9 @@ CFIELDS = ("magic", "state", "ticks", "misses", "late_max_ns", "late_lt10us",
 CASES = {
     # name: (title, CMake flags, periods B must handle in the window after the panic)
     "K1": ("partition B without a budget", ["-DHAVEN_PART_B_BUDGET_OFF=ON"], 1000),
-    "K0": ("partition B with the default budget, 2 ms per 10 ms", [], 1),
+    # K0: about +890 in 3 s in CI (2026-12-29); 200 tells a stall after the
+    # first periods from a throttled but live loop (20261229-a5-haven, H5-10)
+    "K0": ("partition B with the default budget, 2 ms per 10 ms", [], 200),
 }
 UP, CRASH = "CRASH-INIT: up", "CRASH-INIT: crashing partition A"
 PANIC = "Kernel panic - not syncing"

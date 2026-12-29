@@ -114,7 +114,9 @@ def pins(samples, bit):
 
 def checks(name, log, s):
     after = log.split(POKE, 1)[1] if POKE in log else ""
-    denied = "Denied stage-2 violation IPA=0x9030000" in after and "cpu=0" in after
+    # One denial line for A's store into the GPIO page (H5-10): IPA and FAR
+    # 0x9030400 (GPIODIR), on CPU 0
+    denied = rs.denial(after, "0x9030000", "0x9030400", 0)
     # From the first sample in which B's pins are outputs (B sets GPIODIR
     # when its cluster loop starts) to A's store; a fixed window could start
     # before that on a slow host (CI, 2026-12-29).
@@ -166,7 +168,14 @@ def main():
                                 rs.GRANT, os.path.join(d, "readback"), "--wait", "40", "--marker", POKED],
                                capture_output=True, text=True, timeout=300)
             open(os.path.join(d, "readback.txt"), "w").write(p.stdout + p.stderr)
-            got_rb = sorted({f[1] for f in json.load(open(os.path.join(d, "readback", "readback.json")))["findings"]})
+            try:
+                report = json.load(open(os.path.join(d, "readback", "readback.json")))
+            except (OSError, ValueError):
+                report = None
+            # exit status, probe_failure and trigger too (H5-6)
+            got_rb, why = rs.readback_verdict(p.returncode, report)
+            if got_rb is None:
+                raise ValueError(f"read-back cannot be judged: {why}")
         except (OSError, ValueError, KeyError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
             lines += [f"## {name}: {title}", "", f"cannot judge: {e}", ""]
             worst = max(worst, 2)
