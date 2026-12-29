@@ -345,6 +345,52 @@ static void test_s2_fault_action(void)
 }
 
 /**
+ * H5-4 (docs/methodology/stage2/20261229-a5-haven): where the denial's IPA
+ * comes from. HPFAR_EL2 for translation and access flag faults; for a
+ * permission fault (HPFAR may be UNKNOWN) FAR translated by AT S1E1R, or
+ * S1E1W for a data-abort write, with PAR_EL1.F deciding "IPA unknown".
+ */
+static void test_s2_fault_ipa_source(void)
+{
+#define ESR(ec, iss) (((hv_u64)(ec) << 26) | (hv_u64)(iss))
+	hv_u64 ipa = 0U;
+
+	/* Translation (0x04-0x07) and access flag (0x08-0x0B): HPFAR. */
+	assert(hv_s2_hpfar_valid(ESR(0x24, 0x07)) == 1);
+	assert(hv_s2_hpfar_valid(ESR(0x24, 0x04)) == 1);
+	assert(hv_s2_hpfar_valid(ESR(0x24, 0x0B)) == 1);
+	assert(hv_s2_hpfar_valid(ESR(0x20, 0x06)) == 1);
+	/* Permission, levels 0-3, data and instruction: not HPFAR. */
+	assert(hv_s2_hpfar_valid(ESR(0x24, 0x0C)) == 0);
+	assert(hv_s2_hpfar_valid(ESR(0x24, 0x0F)) == 0);
+	assert(hv_s2_hpfar_valid(ESR(0x24, 0x40 | 0x0F)) == 0);
+	assert(hv_s2_hpfar_valid(ESR(0x20, 0x0D)) == 0);
+	/* A permission fault on a stage-1 walk: HPFAR holds the IPA. */
+	assert(hv_s2_hpfar_valid(ESR(0x24, 0x80U | 0x0F)) == 1);
+	TEST_PASS("s2 fault IPA: HPFAR only outside permission faults");
+
+	/* AT S1E1W for a data-abort write (WnR, bit 6), S1E1R otherwise. */
+	assert(hv_s2_at_write(ESR(0x24, 0x40 | 0x0F)) == 1);
+	assert(hv_s2_at_write(ESR(0x24, 0x0F)) == 0);
+	assert(hv_s2_at_write(ESR(0x20, 0x40 | 0x0F)) == 0);
+	TEST_PASS("s2 fault IPA: AT S1E1W for writes, S1E1R otherwise");
+
+	/* PAR_EL1 with F = 0: PA[51:12] is the IPA; attributes (63:56),
+	 * SH (8:7) and the RES1 bit 11 are dropped. */
+	assert(hv_s2_par_to_ipa(0xFF00000071000B80ULL, &ipa) == 0);
+	assert(ipa == 0x71000000ULL);
+	assert(hv_s2_par_to_ipa(0x000F123456789000ULL, &ipa) == 0);
+	assert(ipa == 0x000F123456789000ULL);
+	/* F = 1: the translation failed, the IPA is unknown. */
+	ipa = 0x1234U;
+	assert(hv_s2_par_to_ipa(0x0000000071000001ULL, &ipa) == -1);
+	assert(ipa == 0x1234U);
+	assert(hv_s2_par_to_ipa(0x0ULL, NULL) == -1);
+	TEST_PASS("s2 fault IPA: PAR_EL1 to IPA, F = 1 is unknown");
+#undef ESR
+}
+
+/**
  * Main test runner.
  */
 
@@ -377,6 +423,7 @@ int main(void)
 	test_el2_get_exception_count();
 	test_el2_inject_exception();
 	test_s2_fault_action();
+	test_s2_fault_ipa_source();
 
 	printf("\n=== All EL2 exception tests passed ===\n\n");
 	return 0;

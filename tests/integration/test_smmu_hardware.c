@@ -42,13 +42,13 @@
 /* -----------------------------------------------------------------------
  * Partition memory layout used across scenarios
  *
- *   Partition A: PA 0x80000000 .. 0x83FFFFFF (64 MiB)
+ *   Partition A: PA 0x88000000 .. 0x8BFFFFFF (64 MiB)
  *   Partition B: PA 0x90000000 .. 0x93FFFFFF (64 MiB)
  *
  * The DMA window for scenario S2 is 4 MiB at the start of partition A.
  * ----------------------------------------------------------------------- */
 
-#define PA_A_BASE 0x80000000ULL
+#define PA_A_BASE 0x88000000ULL /* above HAVEN's image (H5-3) */
 #define PA_A_SIZE 0x04000000ULL /* 64 MiB */
 #define PA_B_BASE 0x90000000ULL
 #define PA_B_SIZE 0x04000000ULL /* 64 MiB */
@@ -76,7 +76,7 @@ static void scenario_s1_unassigned_streamid_denied(void)
 	hv_u16 phantom_sid = 63;
 	hv_status_t rc;
 
-	rc = hv_smmu_check_dma_access(phantom_sid, 0x80000000ULL, 0x1000U,
+	rc = hv_smmu_check_dma_access(phantom_sid, PA_A_BASE, 0x1000U,
 				      HV_DMA_RW);
 	FAIL_IF(rc != HV_EPERM,
 		"S1: unassigned StreamID should return HV_EPERM");

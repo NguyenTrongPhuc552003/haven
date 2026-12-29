@@ -51,6 +51,28 @@ haven_test(test_stage2_shared
     SRCS ${_T}/unit/test_stage2_shared.c
          ${CORE_STAGE2}
 )
+# HAVEN's own memory and MMIO kept from partitions, per platform and
+# console (docs/methodology/stage2/20261229-a5-haven, H5-3)
+haven_test(test_stage2_reserved
+    SRCS ${_T}/unit/test_stage2_reserved.c ${CORE_STAGE2}
+)
+haven_test(test_stage2_reserved_console1
+    SRCS ${_T}/unit/test_stage2_reserved.c ${CORE_STAGE2}
+    DEFINES HAVEN_CONSOLE_UART=1
+)
+haven_test(test_stage2_reserved_cix
+    SRCS ${_T}/unit/test_stage2_reserved.c ${CORE_STAGE2}
+    DEFINES HAVEN_PLATFORM_CIX_P1
+)
+haven_test(test_stage2_reserved_cix_fl
+    SRCS ${_T}/unit/test_stage2_reserved.c ${CORE_STAGE2}
+    DEFINES HAVEN_PLATFORM_CIX_P1 HAVEN_CIX_FIRST_LIGHT
+)
+# Rollback of a partly mapped region, against a fake arch layer (H5-7)
+haven_test(test_stage2_rollback
+    SRCS ${_T}/unit/test_stage2_rollback.c ${CORE_STAGE2}
+    DEFINES HAVEN_ARCH_ARM64
+)
 haven_test(test_smmu_ste
     SRCS ${_T}/unit/test_smmu_ste.c
 )

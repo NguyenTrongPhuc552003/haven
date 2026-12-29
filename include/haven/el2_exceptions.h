@@ -81,6 +81,20 @@ typedef enum {
 
 hv_s2_fault_action_t hv_s2_fault_action(hv_u64 esr);
 
+/* The faulting IPA of a direct stage-2 abort (20261229-a5-haven, H5-4).
+ * hv_s2_hpfar_valid() returns 1 when HPFAR_EL2 holds it: any fault but a
+ * permission fault, or a fault on a stage-1 table walk (S1PTW). For a
+ * permission fault without S1PTW HPFAR_EL2 may be UNKNOWN (FINDINGS EX1),
+ * and the handler translates FAR_EL2 with AT S1E1R or AT S1E1W instead,
+ * as KVM does. hv_s2_at_write() says which: 1 for a data abort that is a
+ * write (ESR_EL2.WnR). hv_s2_par_to_ipa() takes PAR_EL1 after that AT:
+ * 0 and the page's IPA in *ipa when PAR_EL1.F is 0, -1 when the
+ * translation failed (the handler then prints "IPA=unknown"). Pure
+ * functions of the register values, for host tests. */
+int hv_s2_hpfar_valid(hv_u64 esr);
+int hv_s2_at_write(hv_u64 esr);
+int hv_s2_par_to_ipa(hv_u64 par, hv_u64 *ipa);
+
 /* Denied-access log rate limit: the first HV_DENIED_LOG_FIRST denials per
  * CPU are logged, then every HV_DENIED_LOG_EVERY-th, with the running
  * count. hv_denied_note() counts one denial on `cpu` and returns 1 if it
