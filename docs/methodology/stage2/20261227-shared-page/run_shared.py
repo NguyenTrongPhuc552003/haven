@@ -13,6 +13,8 @@ Usage: run_shared.py HAVEN_REPO OUT [CASES]
              (MM1-like); admission passes, read-back must report it
          P3  seeded: writer and reader swapped; admission passes,
              read-back must report it
+         P4  seeded S5-2: HAVEN maps A's window 2 MiB further down, into
+             B's RAM; admission passes, read-back must report it
 Each case builds HAVEN from the repository's HEAD (git archive) for
 qemu-psci with HAVEN_GUEST_B_CLUSTER, HAVEN_PART_B_BUDGET_OFF and
 HAVEN_SHARED_PAGE, and boots the bare-metal partition A (guest_a) beside B.
@@ -51,6 +53,19 @@ SWAP = [(PART, "#else\n\t\t.attrs = HV_MEM_R,\n#endif\n\t\t.flags = HV_REGION_SH
          "#else\n\t\t.attrs = HV_MEM_R | HV_MEM_W,\n#endif\n\t\t.flags = HV_REGION_SHARED,"),
         (PART, "\t\t.attrs = HV_MEM_R | HV_MEM_W,\n\t\t.flags = HV_REGION_SHARED,\n\t},\n#endif\n};\n#endif",
          "\t\t.attrs = HV_MEM_R,\n\t\t.flags = HV_REGION_SHARED,\n\t},\n#endif\n};\n#endif")]
+A_MAPPED = """		(unsigned)(PART_A_SIZE >> 20));
+"""
+# S5-2: HAVEN's EL2 code maps the 2 MiB below A's window of the page too,
+# which is the top of B's RAM, past hv_stage2_map_partition's checks.
+WINDOW_PAST_SHARE = [(PART, A_MAPPED, A_MAPPED + """	{
+		extern hv_status_t hv_arch_stage2_map(hv_u32, hv_u64, hv_u64, hv_u64,
+						      hv_u32);
+		(void)hv_arch_stage2_map(PARTITION_A_ID,
+					 SHARED_PAGE_A_IPA - SHARED_PAGE_SIZE,
+					 SHARED_PAGE_PA - SHARED_PAGE_SIZE,
+					 SHARED_PAGE_SIZE, HV_MEM_R);
+	}
+""")]
 GRANT = os.path.join(HERE, "grant-shared.json")
 # name: (title, extra CMake flags, source edits, read-back finding classes expected, or None for no read-back)
 CASES = {
@@ -62,6 +77,12 @@ CASES = {
            ["access drift", "shared writer drift"]),
     # Single writer, but the wrong one: A writes, B reads. Admission passes.
     "P3": ("seeded: writer and reader swapped", [], SWAP, ["access drift", "shared writer drift"]),
+    # S5-2: A's window reaches 2 MiB past the share, into B's RAM, below
+    # admission. Written before the first run without "extent drift", which
+    # read-back also reports: the extra block is contiguous with A's window
+    # in IPA and PA, so A's leaf run is 4 MiB and crosses the grant (README).
+    "P4": ("seeded S5-2: A's window extends into B's RAM", [], WINDOW_PAST_SHARE,
+           ["cross-partition alias", "extent drift", "extra binding"]),
 }
 DONE = "PARTITION_A: shared test done"
 REFUSED = "partition B stage-2 mapping failed"
@@ -139,6 +160,7 @@ def checks_p0(log, samples):
         ("A's store was denied at A's IPA of the page", bool(denied)),
         ("HAVEN ignored the store (decoded write)", decoded),
         ("A saw its store had no effect", "PARTITION_A: shared write had no effect" in log),
+        ("A's read below the page was denied", "Denied stage-2 violation IPA=0x70fff000" in log),
         ("the host saw the record and B's ticks rising", len(live) >= 2 and live[-1]["ticks"] > live[0]["ticks"]),
         ("partition B started", "partition B started" in log),
         ("no HAVEN panic", "HAVEN PANIC" not in log),
@@ -165,6 +187,15 @@ def checks_p2(log, samples):
         ("admission passed (partition B started)", "partition B started" in log),
         ("A's store into the page took effect", "PARTITION_A: shared write took effect" in log),
     ], [tuple(map(int, g)) for g in READ.findall(log)]
+
+
+def checks_p4(log, samples):
+    """P4: HAVEN boots and A's read below the page is not denied."""
+    return [
+        ("admission passed (partition B started)", "partition B started" in log),
+        ("A read below the page", "PARTITION_A: read below the page: " in log),
+        ("A's read below the page was not denied", "Denied stage-2 violation IPA=0x70fff000" not in log),
+    ], []
 
 
 def checks_p3(log, samples):
@@ -213,7 +244,7 @@ def main():
             worst = max(worst, 2)
             continue
         json.dump(samples, open(os.path.join(d, "host.json"), "w"), indent=1)
-        cs, reads = {"P0": checks_p0, "P1": checks_p1, "P2": checks_p2, "P3": checks_p3}[name](log, samples)
+        cs, reads = {"P0": checks_p0, "P1": checks_p1, "P2": checks_p2, "P3": checks_p3, "P4": checks_p4}[name](log, samples)
         if want_rb is not None:
             cs.append((f"read-back findings {got_rb} (expected {want_rb})", got_rb == want_rb))
         lines += [f"## {name}: {title}", ""] + [f"- {'ok  ' if ok else 'FAIL'} {label}" for label, ok in cs]

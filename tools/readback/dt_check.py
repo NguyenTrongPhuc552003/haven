@@ -15,7 +15,9 @@ What the guest is told must be what it is granted:
   (a Normal-memory region);
 - initramfs: /chosen linux,initrd-start..end lies in granted RAM;
 - device registers: every reg range of an enabled device node lies in a
-  device region granted to the partition, or in an emulated range;
+  device region granted to the partition, or in an emulated range; when
+  another partition holds that range, the finding names it (S5-5 of
+  docs/architecture/cockpit-demo.md);
 - interrupts (GICv3, specifier width from the parent's #interrupt-cells:
   3, or 4 with a PPI partition in the 4th cell, which is not checked; any
   other width or a length that is not a multiple of it is a finding):
@@ -149,6 +151,26 @@ def inside(base, size, spans):
 AFF = 0xFF00FFFFFF  # MPIDR Aff3 [39:32], Aff2..Aff0 [23:0]
 
 
+def owner(g, pid, base, size):
+    """"; granted to partition N" when another partition's region holds the
+    range at the same physical address (HAVEN maps devices identity, so an
+    unmapped device IPA is its PA; S5-5 of docs/architecture/cockpit-demo.md:
+    a tree that describes another partition's device), else ""."""
+    for other, regions in sorted(g["partitions"].items()):
+        if int(other) == int(pid):
+            continue
+        for r in regions:
+            pa, sz = int(r["pa"], 16), int(r["size"], 16)
+            if base < pa + sz and pa < base + size:
+                return f"; granted to partition {other}"
+    return ""
+
+
+def spi_owner(g, pid, intid):
+    s = g.get("gic", {}).get("spis", {}).get(str(intid))
+    return f"; granted to partition {s['partition']}" if s and int(s["partition"]) != int(pid) else ""
+
+
 def check(g, root, pid, emulated, vgic_intids=None):
     pid = int(pid)
     regions = g["partitions"].get(str(pid), [])
@@ -192,7 +214,8 @@ def check(g, root, pid, emulated, vgic_intids=None):
                 if is_mem and not inside(base, size, ram):
                     findings.append(f"{path}: memory {base:#x}+{size:#x} not granted to partition {pid}")
                 elif not is_mem and size and not inside(base, size, dev):
-                    findings.append(f"{path}: registers {base:#x}+{size:#x} not granted to partition {pid}")
+                    findings.append(f"{path}: registers {base:#x}+{size:#x} not granted to partition {pid}"
+                                    + owner(g, pid, base, size))
         if "interrupts" in p and "interrupt-controller" not in p:
             parent = phandles.get(cells(p["interrupt-parent"])[0] if "interrupt-parent" in p else root_parent)
             if not parent or "arm,gic-v3" not in strs(parent["props"].get("compatible", b"")):
@@ -220,7 +243,8 @@ def check(g, root, pid, emulated, vgic_intids=None):
                 kind = "SPI" if typ == 0 else "PPI"
                 ok = intid in spis if typ == 0 else intid in ppis
                 if not ok:
-                    findings.append(f"{path}: {kind} {intid} not granted to partition {pid}")
+                    findings.append(f"{path}: {kind} {intid} not granted to partition {pid}"
+                                    + (spi_owner(g, pid, intid) if typ == 0 else ""))
                 if vgic_intids is not None and intid >= vgic_intids:  # D3 finding 1
                     findings.append(f"{path}: {kind} {intid} beyond the emulated GIC ({vgic_intids} interrupt IDs)")
     # D3 finding 4: the PSCI conduit the guest is told (information only)

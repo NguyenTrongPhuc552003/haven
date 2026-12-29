@@ -34,6 +34,15 @@ class DemandCheck(unittest.TestCase):
         self.assertEqual(f, [])
         self.assertEqual(info, ["not demanded: RTC 0x9010000+0x1000"])
 
+    def test_demand_on_another_partitions_device(self):  # S5-5: KDAL in A demands B's GPIO
+        g = {"partitions": {"1": GRANT["partitions"]["1"][:1], "2": [
+            {"name": "B GPIO", "ipa": "0x09030000", "pa": "0x09030000", "size": "0x1000", "attrs": "DEVICE_RW"}]},
+            "gic": GRANT["gic"]}
+        d = demand({"description": "gpio", "base-address": "0x9030000", "pages-count": 1, "attributes": "0x3"})
+        f, _ = demand_check.check(g, d, 1)
+        self.assertEqual(f, [("gpio", "unmet MMIO demand",
+                              "0x9030000-0x9031000 not granted to partition 1; granted to partition 2")])
+
     def test_unmet(self):
         d = demand({"description": "x", "base-address": "0x9040000", "pages-count": 1, "attributes": "0x3",
                     "interrupts": [{"id": 40}, {"id": 30}], "stream-ids": [9]},

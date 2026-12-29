@@ -39,6 +39,20 @@ outputs were dead while both partitions kept running and reported nothing
 wrong, and only read-back named the cause. CI: the step "Cluster GPIO" in
 the `arm64-qemu` job.
 
+## S5-5: partition A's Linux tree describes B's GPIO (2026-12-29)
+
+`tree_check.py`, before any boot [F]: partition A's tree of the Linux
+runs (case B0 of `20261106-linux-chain-cases`) carries KDAL's node on the
+PL061. Against `grant-l4.json` alone (T0), `dt_check.py` reports its
+registers and SPI 39 as not granted to partition 1, as in every Linux run
+so far. Against the cockpit's grant, which gives the PL061 and SPI 39 to
+partition B (T1), the same findings now end "granted to partition 2":
+`dt_check.py` and `demand_check.py` name the partition that holds a range
+or an SPI another partition's tree or driver claims (unit tests in
+`tools/readback/test_dt_check.py` and `test_demand_check.py`). This is
+T against G across partitions: the tree is wrong before Linux starts, and
+the check says whose device it is.
+
 ## Limits
 
 - QEMU's PL061 has no pin timing; the host's samples show that pin 0 moves

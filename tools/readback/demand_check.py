@@ -17,7 +17,8 @@ EL2 and secure physical timers). Demands they cover are information
 
 Findings:
 - unmet MMIO demand: a demanded page range is not inside a device region
-  granted to the partition;
+  granted to the partition (named when another partition holds it: HAVEN
+  maps devices identity, so the demanded IPA is compared as a PA);
 - insufficient access: granted, but without the demanded read or write;
 - unmet interrupt demand: an SPI not granted to the partition, or a PPI
   not granted on any of the partition's CPUs;
@@ -72,7 +73,11 @@ def check(g, demand, pid, provided=None):
             if not inside and emul:
                 notes.append(f"emulated by HAVEN: {name} {base:#x}-{end:#x} ({emul[0][2]})")
             elif not inside:
-                findings.append((name, "unmet MMIO demand", f"{base:#x}-{end:#x} not granted to partition {pid}"))
+                other = next((o for o, regions in sorted(g["partitions"].items()) if int(o) != pid
+                              for r in regions if base < int(r["pa"], 16) + int(r["size"], 16)
+                              and int(r["pa"], 16) < end), None)
+                findings.append((name, "unmet MMIO demand", f"{base:#x}-{end:#x} not granted to partition {pid}"
+                                 + (f"; granted to partition {other}" if other else "")))
             else:
                 used.update(x[3] for x in inside)
                 if not any(want & x[2] == want for x in inside):
