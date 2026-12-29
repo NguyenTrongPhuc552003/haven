@@ -112,10 +112,15 @@ def pins(samples, bit):
 def checks(name, log, s):
     after = log.split(POKE, 1)[1] if POKE in log else ""
     denied = "Denied stage-2 violation IPA=0x9030000" in after and "cpu=0" in after
-    b_before = s["before"][-40:]  # the last two seconds or so before the poke
+    # From the first sample in which B's pins are outputs (B sets GPIODIR
+    # when its cluster loop starts) to A's store; a fixed window could start
+    # before that on a slow host (CI, 2026-12-29).
+    first = next((i for i, x in enumerate(s["before"]) if x["dir"] == 3), None)
+    b_before = s["before"][first:] if first is not None else []
     common = [
         ("HAVEN gave B the GPIO", "HAVEN: partition B owns the GPIO at PA=0x9030000" in log),
-        ("B drove its pins before A's store (GPIODIR 0x3)", bool(b_before) and all(x["dir"] == 3 for x in b_before)),
+        ("B drove its pins before A's store (GPIODIR 0x3 from its first setting on)",
+         bool(b_before) and all(x["dir"] == 3 for x in b_before)),
         ("pin 0 toggled before A's store", pins(b_before, 0) == {0, 1}),
         ("A tried its store", POKED in log),
     ]

@@ -43,7 +43,15 @@ step "Cockpit HMI".
 
 ## Results
 
-To be filled from the first CI run.
+First CI run (PR #335, 2026-12-29) [F]: 9 of 10 checks passed; check 2
+failed with 4 reads of 10. Linux reached /init before B's cluster loop
+started (B runs its own tests first, about 4.5 s), so the first six reads
+found no record. The reads that came were consistent and live (ticks 18,
+522, 1023, 1523; speed 0, 5, 10, 15 km/h; seq even), the store was denied
+with no effect, and after the panic the host saw B's ticks go from 2809
+to 5809 in 3 s. Change: the HMI waits up to 20 s for the first record
+before its ten reads, as an HMI waits for its cluster at power-on. The
+check itself is unchanged.
 
 ## Limits
 

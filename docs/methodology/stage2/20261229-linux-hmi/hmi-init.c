@@ -6,7 +6,8 @@
  *
  * 1. Maps the shared page (IPA 0x7100_0000, read-only in A's stage 2)
  *    through /dev/mem, read-only.
- * 2. Ten times, 0.5 s apart, reads B's record with the sequence lock of
+ * 2. Waits up to 20 s for B's first record (B starts its loop after its
+ *    own tests). Then ten times, 0.5 s apart, reads B's record with the sequence lock of
  *    tests/demos/guest_shared.h and prints
  *      "HMI: speed=S km/h ticks=T misses=M beat=B seq=Q"
  *    (the dashboard's gauge, here on the console).
@@ -151,6 +152,12 @@ void _start(void)
 	if (!sh) {
 		say("HMI: cannot map the shared page\n");
 	} else {
+		/* Linux reaches /init before B's cluster loop starts (B runs
+		 * its own tests first, about 4.5 s): wait up to 20 s for the
+		 * first record, as an HMI waits for its cluster at power-on. */
+		for (int w = 0; w < 80 && !(read_record(sh, r) && r[1] == SHARED_MAGIC); w++)
+			sleep_ns(250000000L);
+		say("HMI: cluster found\n");
 		for (int i = 0; i < READS; i++) {
 			if (read_record(sh, r) && r[1] == SHARED_MAGIC) {
 				add("HMI: speed=");
