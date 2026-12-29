@@ -31,5 +31,7 @@ failure, and a real one could hide among them.
 | L2 | a run takes its worst job | **holds** [F, local] |
 | L3 | table and exit | **holds**: counts per repository and workflow, a run in progress not counted, exit 1 with the failure listed [F, local] |
 | L4 | runner misses and cancels alone | **holds**: exit 0, "no failure" [F, local] |
+| L5 | a run that did not pass and has no jobs (2026-12-29, H5-5 of `../20261229-a5-haven/tools.md`) | **holds**: a startup_failure with zero jobs is a failure, listed as "no jobs (startup_failure)"; a cancelled one is cancelled. Before, it was "ok" [F, local] |
+| L6 | only runs of main itself (same date) | **holds**: event push, schedule or workflow_dispatch from this repository; a fork's pull_request run on its own branch named main, a fork's push and a pull_request run are not counted [F, local] |
 | L5 | the three repositories, 2026-12-20 to 2026-12-27 | **24 runner misses, 0 failures**: haven macOS 7 of 21, KDAL macOS 5 of 21, ELMOS macOS 11 of 26 and getting-started 1 of 1; every other workflow passed every run [F, local run with the owner's read token] |
 | L6 | the workflow on its first scheduled run | (to fill) |
