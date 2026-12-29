@@ -29,7 +29,10 @@ are not System RAM [I].
 2. The HMI read the cluster's record at least 8 times.
 3. B's ticks rose across the HMI's reads.
 4. The gauge moved (at least two speed values).
-5. Every read was consistent (even sequence numbers).
+5. Every read was consistent (even sequence numbers). Since 2026-12-29:
+   every read keeps the writer's invariants (beat = ticks / 500, speed =
+   the fold of (ticks / 100) mod 240, seq = 2 x ticks); the even-number
+   check could not fail (H5-2 of `../20261229-a5-haven/runners.md`).
 6. HAVEN denied the HMI's store at IPA 0x7100_0000 (a stage-2 permission
    fault from Linux user space).
 7. The HMI saw its store had no effect.
@@ -59,6 +62,19 @@ check itself is unchanged.
   (GPU or the UEFI framebuffer) from the same record.
 - QEMU models no caches; on the board the HMI's mapping must be cacheable
   and coherent with B's writes, or B must clean the line (W6 on the board).
+  Why, in detail (H5-12 of `../20261229-a5-haven/runners.md`) [I]: the
+  page is not in partition A's memory map, so arm64 Linux maps it through
+  `/dev/mem` as Device memory (`phys_mem_access_prot()` in
+  `arch/arm64/mm/mmap.c` returns `pgprot_noncached` for a PFN outside the
+  memory map; `O_SYNC` selects write-combine only for PFNs inside it),
+  while B writes it as Normal write-back. A non-cacheable reader
+  reads memory, not B's cache, and can see stale data until the line is
+  written back. The board version needs one of: B cleans the record's line
+  to the point of coherency after each update (`dc cvac`; build option
+  `HAVEN_SHARED_PAGE_CLEAN`, off by default, which adds it to
+  `guest_b_cluster.c`'s `publish()`), or a `reserved-memory` node in A's
+  tree plus a driver that maps the page cacheable (Normal WB, inner
+  shareable, as B's mapping). QEMU runs cannot tell the two apart.
 
 Second CI run (PR #335, after the change) [F]: all ten checks pass. Ten
 reads, ticks 159 to 4670 and speed 1 to 46 km/h, 0 misses, even sequence

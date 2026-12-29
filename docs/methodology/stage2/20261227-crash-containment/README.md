@@ -39,7 +39,10 @@ before the crash and for 3 s from 0.5 s after the panic line.
 3. The baseline loop ran in Linux (at least two LOOP-LINUX beats before the crash).
 4. Linux crashed on request (the crash line and `Kernel panic - not syncing`).
 5. B's cluster record is present and running.
-6. B kept running after the panic: K1 at least 1000 periods in 3 s, K0 at least 1.
+6. B kept running after the panic: K1 at least 1000 periods in 3 s, K0 at
+   least 200 (1 until 2026-12-29, which a loop that stalls after one
+   period also passes; CI measured about +890 for K0: H5-10 of
+   `../20261229-a5-haven/runners.md`).
 7. The Linux loop stopped with the kernel: no LOOP-LINUX beat after the panic line.
 8. No HAVEN fault.
 

@@ -28,6 +28,18 @@ Run: `run_gpio.py HAVEN_REPO OUT [G0,G1]`.
 | Case | Change | Expected |
 | - | - | - |
 | G0 | none | A's store denied at IPA 0x0903_0000 on CPU 0; GPIODIR stays 0x3; pin 0 keeps toggling; pin 1 toggles over the run; read-back finds nothing |
+
+Changes of 2026-12-29 (`../20261229-a5-haven/runners.md`): the denial is
+one anchored line (IPA 0x9030000, FAR 0x9030400, CPU 0), not two
+substrings that could come from two lines (H5-10); read-back's verdict
+needs exit 0 or 1 to agree with its findings, no `probe_failure` and a
+read at the marker (H5-6); the host's samples count as "before A's store"
+only up to the first log read that shows "PARTITION_A: GPIO write
+attempted", which A prints before the store, and the pins are read before
+the log that labels them. The switch used to be "GPIO poke done", printed
+after the store, so in G1 the last "before" samples could already show
+GPIODIR 0 (CI, PR #341, 2026-12-29). The after-window is 3 s from that
+same log read.
 | G1 | seeded S5-3: HAVEN's EL2 code also maps the GPIO page into A with `hv_arch_stage2_map`, past `hv_stage2_map_partition`'s checks (the try bundle's "EL2 maps B" pattern) | B still starts (admission never saw the mapping); A's store lands and GPIODIR becomes 0, so B's pins stop driving; read-back: extra binding (A) and cross-partition alias (A and B) |
 
 ## Results

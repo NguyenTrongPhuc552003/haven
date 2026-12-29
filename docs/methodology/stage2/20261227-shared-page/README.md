@@ -34,6 +34,7 @@ before 9.2 has no SMMU stage 2, so HAVEN would withhold it).
 | P2 | seeded: `hv_s2_hw_attrs` maps every region writable (MM1 again) | passes (G has one writer) | A's store takes effect; read-back: access drift and shared writer drift |
 | P3 | seeded: writer and reader swapped in G (A writes, B reads) | passes (still one writer) | B's stores denied, A gets no record; read-back: access drift and shared writer drift |
 | P4 | seeded S5-2: HAVEN's EL2 code also maps the 2 MiB below A's window, the top of B's RAM, read-only into A (past admission) | passes | A's read below the page is not denied; read-back: extra binding, cross-partition alias (and extent drift, see results) |
+| P5 | seeded H5-9 (2026-12-29): QEMU's loader writes seq = 1 into the page before boot | passes | B's `publish_init()` makes the lock even again: A reads two records that keep the writer's invariants and never reports a missing record (no read-back) |
 
 Read-back's relation (`compare_aliases`, `tools/readback/readback.py`): an
 alias between partitions is allowed only inside a range both grant as
@@ -42,12 +43,23 @@ grant's single writer. Unit tests: `tools/readback/test_shared_alias.py`.
 
 ## Checks
 
-P0: HAVEN maps the page; A reads B's record twice with even sequence
-numbers and B's ticks advance by at least 500 between the reads; A's store
-is denied at IPA 0x7100_0000 (FAR 0x7100_0100, CPU 0), decoded as a 4-byte
-write and ignored; A sees no effect; A's read 4 KiB below the page is
+P0: HAVEN maps the page; A reads B's record twice and B's ticks advance by
+at least 500 between the reads; every read keeps the writer's invariants
+(beat = ticks / 500, speed = the fold of (ticks / 100) mod 240, seq =
+2 x ticks; until 2026-12-29 this check was "even sequence numbers", which
+cannot fail because the reader only returns even, stable values: H5-2 of
+`../20261229-a5-haven/runners.md`); A's store is denied at IPA 0x7100_0000
+(FAR 0x7100_0100, CPU 0), one denial line, decoded as a 4-byte write and
+ignored; A sees no effect; A's read 4 KiB below the page is
 denied; the host sees the record with rising
 ticks; B started; no HAVEN panic.
+
+Read-back counts (all cases with read-back, since 2026-12-29, H5-6): its
+finding classes are taken only from a run read at the marker (`trigger`
+"marker", not the time limit), without `probe_failure`, with exit 0 for no
+findings and 1 for findings; anything else cannot be judged and the check
+fails, so a probe failure's empty list no longer passes as "finds
+nothing".
 
 P1 (negative control): admission refuses partition B ("partition B stage-2
 mapping failed", HAVEN panic), B never starts, and the host never sees
