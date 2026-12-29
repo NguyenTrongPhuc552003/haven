@@ -12,7 +12,9 @@
  * 3. Tries one store into the page. A's stage-2 mapping is read only, so
  *    HAVEN logs a denied stage-2 violation at A's IPA and ignores the store;
  *    A then reads the word back and prints whether it changed.
- * 4. Prints "PARTITION_A: shared test done".
+ * 4. Reads one word in the 4 KiB below the page, where A has no mapping;
+ *    HAVEN must deny it (S5-2 of cockpit-demo.md makes it B's RAM).
+ * 5. Prints "PARTITION_A: shared test done".
  */
 
 #include "guest_shared.h"
@@ -122,6 +124,14 @@ void guest_a_shared_test(void)
 	*word = POISON;
 	put(*word == POISON ? "PARTITION_A: shared write took effect\r\n" :
 			      "PARTITION_A: shared write had no effect\r\n");
+
+	/* The page next below the shared page is partition B's RAM if A's
+	 * window ever reaches past the share (S5-2); A has nothing there, so
+	 * HAVEN must deny the read. */
+	put("PARTITION_A: read below the page attempted\r\n");
+	put(*(volatile uint32_t *)(SHARED_A_IPA - 0x1000U) == 0U ?
+		    "PARTITION_A: read below the page: zero\r\n" :
+		    "PARTITION_A: read below the page: data\r\n");
 	put("PARTITION_A: shared test done\r\n");
 }
 

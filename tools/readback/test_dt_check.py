@@ -65,6 +65,20 @@ class DtCheck(unittest.TestCase):
         self.assertEqual(f, ["/gpio@9030000: registers 0x9030000+0x1000 not granted to partition 1",
                              "/gpio@9030000: SPI 39 not granted to partition 1"])
 
+    def test_device_of_another_partition(self):  # S5-5: A's tree describes B's GPIO
+        g = dict(GRANT, partitions=dict(GRANT["partitions"], **{"2": [
+            {"name": "B GPIO", "ipa": "0x09030000", "pa": "0x09030000", "size": "0x1000", "attrs": "DEVICE_RW"}]}),
+            gic=dict(GRANT["gic"], spis=dict(GRANT["gic"]["spis"], **{"39": {"partition": 2, "cpu": 2}})))
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "t.dts")
+            with open(p, "w") as fh:
+                fh.write(dts(extra='gpio@9030000 { compatible = "kdal,device"; '
+                                   'reg = <0x0 0x09030000 0x0 0x1000>; interrupts = <0 7 4>; };'))
+            f, _ = dt_check.check(g, dt_check.load_dt(p), 1, EMULATED)
+        self.assertEqual(f, ["/gpio@9030000: registers 0x9030000+0x1000 not granted to partition 1; "
+                             "granted to partition 2",
+                             "/gpio@9030000: SPI 39 not granted to partition 1; granted to partition 2"])
+
     def test_disabled_device_is_ignored(self):
         f, _ = self.run_check(dts(extra='gpio@9030000 { compatible = "x"; status = "disabled"; '
                                         'reg = <0x0 0x09030000 0x0 0x1000>; };'))
