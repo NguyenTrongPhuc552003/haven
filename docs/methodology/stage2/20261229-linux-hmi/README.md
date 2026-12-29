@@ -1,7 +1,7 @@
 # The cockpit's HMI on QEMU (W6)
 
-**Status:** set up 2026-12-29 (owner approved next step 2 that day);
-results from CI below. Design: `docs/architecture/cockpit-demo.md`.
+**Status:** done 2026-12-29 (owner approved next step 2 that day); CI
+passes all ten checks. Design: `docs/architecture/cockpit-demo.md`.
 Labels: **[F]** observed, **[I]** inference, **[H]** expectation.
 
 ## Question
@@ -59,3 +59,8 @@ check itself is unchanged.
   (GPU or the UEFI framebuffer) from the same record.
 - QEMU models no caches; on the board the HMI's mapping must be cacheable
   and coherent with B's writes, or B must clean the line (W6 on the board).
+
+Second CI run (PR #335, after the change) [F]: all ten checks pass. Ten
+reads, ticks 159 to 4670 and speed 1 to 46 km/h, 0 misses, even sequence
+numbers; the store denied with no effect; after the panic the host saw
+B's ticks go from 5837 to 8836 in 3 s.
