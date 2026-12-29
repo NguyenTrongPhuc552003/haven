@@ -110,6 +110,26 @@ class Denials(unittest.TestCase):
         self.assertFalse(rs.denial("x " + line, "0x71000000", "0x71000100", 0))
 
 
+class GpioPhase(unittest.TestCase):
+    """Coordinator item (CI 2026-12-29, PR #341 G1): the before-window ends at
+    POKE, which A prints before its store, not at POKED."""
+
+    def test_poke_starts_after(self):
+        log = "partition B started\r\n" + gpio.POKE + "\r\n"
+        self.assertEqual(gpio.advance("before", None, log, 5.0), ("after", 5.0))
+
+    def test_store_before_poked_is_not_before(self):
+        # A printed POKE and stored; POKED not yet in the log: old switch stayed "before"
+        log = "partition B started\r\n" + gpio.POKE + "\r\n"
+        self.assertNotIn(gpio.POKED, log)
+        self.assertEqual(gpio.advance("before", None, log, 5.0)[0], "after")
+
+    def test_no_poke_stays_before_and_after_keeps_its_start(self):
+        self.assertEqual(gpio.advance("before", None, "partition B started\r\n", 1.0), ("before", None))
+        log = gpio.POKE + "\r\n" + gpio.POKED + "\r\n"
+        self.assertEqual(gpio.advance("after", 5.0, log, 7.0), ("after", 5.0))
+
+
 class ReadbackVerdict(unittest.TestCase):
     """H5-6: an empty findings list counts only from a clean run at the marker."""
 

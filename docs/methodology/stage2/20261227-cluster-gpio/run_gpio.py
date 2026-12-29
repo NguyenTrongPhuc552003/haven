@@ -68,6 +68,22 @@ CASES = {
 }
 
 
+AFTER_S = 3.0  # the after-window, from the log read that first shows POKE
+
+
+def advance(phase, t1, log, now):
+    """The sampling phase after a log read: "after" from the first read that
+    shows POKE, which A prints before its store (POKED comes after it, so
+    switching there let samples of a landed store count as "before",
+    CI 2026-12-29, PR #341 G1). The caller reads the pins first and the log
+    second, and labels the sample with the phase this returns, so a
+    "before" sample was taken before A printed POKE, hence before the
+    store. Returns (phase, t1), t1 the time the after-window started."""
+    if phase == "before" and POKE in log:
+        return "after", now
+    return phase, t1
+
+
 def boot(b, d, limit=60):
     """Boot; sample the PL061 before and after A's poke. Returns (log, samples)."""
     uart = os.path.join(d, "uart.log")
@@ -88,17 +104,18 @@ def boot(b, d, limit=60):
         while not os.path.exists(sock) and time.time() - t0 < 10 and q.poll() is None:
             time.sleep(0.05)
         m = pbc.QMP(sock)
-        phase = "before"
+        phase, t1, started = "before", None, False
         while time.time() - t0 < limit and q.poll() is None:
+            x = None
+            if started:  # pins first, then the log that labels them (advance)
+                x = {"t": round(time.time() - t0, 3), "dir": m.read32(GPIODIR), "data": m.read32(GPIODATA)}
             log = open(uart, errors="replace").read() if os.path.exists(uart) else ""
-            if phase == "before" and POKED in log:
-                phase = "after"
-                t1 = time.time()
-            if phase == "after" and time.time() - t1 > 3.0:
+            started = started or "partition B started" in log
+            phase, t1 = advance(phase, t1, log, time.time())
+            if x is not None:
+                samples[phase].append(x)
+            if phase == "after" and time.time() - t1 > AFTER_S:
                 break
-            if "partition B started" in log:
-                samples[phase].append({"t": round(time.time() - t0, 3), "dir": m.read32(GPIODIR),
-                                       "data": m.read32(GPIODATA)})
             time.sleep(0.02)
     finally:
         q.kill()
