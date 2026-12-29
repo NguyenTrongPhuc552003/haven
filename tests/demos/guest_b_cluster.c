@@ -19,6 +19,8 @@
  *   late_*       delay from the programmed deadline to the handler
  *   beat         the heartbeat a LED would show: ticks / 500, so it
  *                toggles at 1 Hz (W3 puts it on a GPIO pin)
+ *   misses_sat   1 once misses has saturated at 0xffffffff (it then stays
+ *                there); 0 otherwise (20261229-a5-haven, H5-11)
  * With GUEST_SHARED_PAGE each period also publishes ticks, misses, beat and
  * a gauge value in the shared page (guest_shared.h), which partition A reads.
  * In QEMU the timing is the host's, not the board's: the record shows that
@@ -28,6 +30,8 @@
  */
 
 #include <stdint.h>
+
+#include "guest_cluster_time.h"
 
 #ifdef GUEST_SHARED_PAGE
 #include "guest_shared.h"
@@ -48,7 +52,7 @@ struct guest_b_cluster {
 	uint32_t late_hist[5]; /* < 10 us, < 100 us, < 1 ms, < 10 ms, more */
 	uint32_t period_ns;
 	uint32_t beat;
-	uint32_t pad;
+	uint32_t misses_sat; /* 1: misses saturated (was pad, always 0) */
 };
 
 volatile struct guest_b_cluster guest_b_cluster
@@ -85,6 +89,27 @@ static void publish(volatile struct guest_b_cluster *c)
 	sh->magic = SHARED_MAGIC;
 	__asm__ volatile("dmb ishst" ::: "memory");
 	sh->seq++;
+#ifdef GUEST_SHARED_CLEAN
+	/* For a reader whose mapping of the page is not cacheable (Linux's
+	 * /dev/mem on the board, 20261229-linux-hmi): clean the record's
+	 * line to the point of coherency after each update. The record is
+	 * 24 bytes at the start of the page, inside one cache line. QEMU
+	 * does not model caches, so there this only costs the instruction. */
+	__asm__ volatile("dc cvac, %0\n\tdsb ish" ::"r"(sh) : "memory");
+#endif
+}
+
+/* Start the sequence lock from an even value: nothing else initialises
+ * the shared page, and an odd start would invert the lock for every
+ * reader (20261229-a5-haven, H5-9). B is the only writer. */
+static void publish_init(void)
+{
+	volatile struct guest_shared *sh =
+		(volatile struct guest_shared *)SHARED_B_IPA;
+
+	sh->magic = 0U;
+	sh->seq = 0U;
+	__asm__ volatile("dmb ishst" ::: "memory");
 }
 #endif
 
@@ -116,12 +141,13 @@ int guest_b_cluster_tick(void)
 {
 	volatile struct guest_b_cluster *c = &guest_b_cluster;
 	uint64_t now, late, ns, skipped;
+	uint32_t sat;
 
 	if (!cluster_active || this_vcpu() != 0U)
 		return 0;
 	__asm__ volatile("isb\n\tmrs %0, cntvct_el0" : "=r"(now));
 	late = now > cluster_cval ? now - cluster_cval : 0U;
-	ns = late * 1000000000ULL / cluster_freq;
+	ns = cluster_ticks_to_ns(late, cluster_freq); /* no overflow (H5-11) */
 	c->ticks++;
 	if (ns > c->late_max_ns)
 		c->late_max_ns =
@@ -132,7 +158,11 @@ int guest_b_cluster_tick(void)
 		     ns < 10000000U ? 3 :
 				      4]++;
 	skipped = late / cluster_period;
-	c->misses += (uint32_t)(skipped > 0xffffU ? 0xffffU : skipped);
+	/* Every skipped period counts; misses saturates instead of wrapping,
+	 * and misses_sat records that it did (H5-11). */
+	sat = c->misses_sat;
+	c->misses = cluster_add_misses(c->misses, skipped, &sat);
+	c->misses_sat = sat;
 	c->beat = c->ticks / BEAT_TICKS;
 #ifdef GUEST_B_GPIO
 	gpio_period(c->ticks, c->beat);
@@ -162,6 +192,9 @@ void guest_b_cluster_run(void)
 	c->state = 1U;
 #ifdef GUEST_B_GPIO
 	gpio_init();
+#endif
+#ifdef GUEST_SHARED_PAGE
+	publish_init();
 #endif
 	__asm__ volatile("isb\n\tmrs %0, cntvct_el0" : "=r"(now));
 	cluster_cval = now + cluster_period;

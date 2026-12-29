@@ -27,6 +27,10 @@ spec = importlib.util.spec_from_file_location(
     "run_crash", os.path.join(HERE, "..", "20261227-crash-containment", "run_crash.py"))
 crash = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(crash)
+spec = importlib.util.spec_from_file_location(
+    "run_shared", os.path.join(HERE, "..", "20261227-shared-page", "run_shared.py"))
+shared = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(shared)
 
 FLAGS = ["-DHAVEN_PART_B_BUDGET_OFF=ON", "-DHAVEN_SHARED_PAGE=ON"]
 SHARED_PA = 0xA4800000  # SHARED_PAGE_PA, src/platform/qemu-virt/memory.h
@@ -93,9 +97,14 @@ def checks(log, host):
         ("the HMI read the cluster's record at least 8 times", len(reads) >= 8),
         ("B's ticks rose across the HMI's reads", len(reads) >= 2 and reads[-1][1] > reads[0][1]),
         ("the gauge moved (speed values differ)", len({r[0] for r in reads}) >= 2),
-        ("every read consistent (even sequence numbers)", bool(reads) and all(r[4] % 2 == 0 for r in reads)),
+        # speed, ticks, misses, beat, seq: the writer's invariants (H5-2)
+        ("every read keeps the writer's invariants (beat, speed, seq from ticks)",
+         bool(reads) and not any(shared.record_violations(r[1], r[3], r[0], r[4]) for r in reads)),
+        # FAR is Linux's virtual address of its /dev/mem mapping, so only the
+        # IPA is fixed; the line must be one denial line (H5-4)
         ("HAVEN denied the HMI's store into the page",
-         bool(re.search(r"Denied stage-2 violation IPA=0x71000000 FAR=0x[0-9a-f]+", after))),
+         bool(re.search(r"^HAVEN: Denied stage-2 violation IPA=0x71000000 FAR=0x[0-9a-f]+ ESR=0x[0-9a-f]+ "
+                        r"cpu=\d+ n=\d+\r?$", after, re.M))),
         ("the HMI saw its store had no effect", "HMI: write had no effect" in log),
         ("Linux crashed on request", ("sysrq: Trigger a crash" in log or "HMI: crashing partition A" in log)
          and PANIC in log),

@@ -422,6 +422,13 @@ if(HAVEN_ARCH_ARM64)
         target_sources(guest_a PRIVATE tests/demos/guest_a_shared.c)
         target_compile_definitions(guest_a PRIVATE GUEST_SHARED_PAGE)
         target_compile_definitions(guest_b PRIVATE GUEST_SHARED_PAGE)
+        # Board option: B cleans the record's cache line after each update,
+        # for a reader with a non-cacheable mapping (Linux /dev/mem,
+        # docs/methodology/stage2/20261229-linux-hmi). Off by default.
+        option(HAVEN_SHARED_PAGE_CLEAN "Partition B cleans the shared record to PoC after each update" OFF)
+        if(HAVEN_SHARED_PAGE_CLEAN)
+            target_compile_definitions(guest_b PRIVATE GUEST_SHARED_CLEAN)
+        endif()
     endif()
     target_include_directories(guest_b PRIVATE
         ${CMAKE_SOURCE_DIR}/arch/arm64/include

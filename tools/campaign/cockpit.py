@@ -74,19 +74,24 @@ def boot(rs, rg, b, d):
         while not os.path.exists(sock) and time.time() - t0 < 10 and q.poll() is None:
             time.sleep(0.05)
         m = pbc.QMP(sock)
-        phase, t1 = "before", None
+        # the pins first, then the log, whose first POKE starts "after"
+        # (run_gpio.advance: A prints POKE before its store; 20261229-a5-haven)
+        phase, t1, started = "before", None, False
         while time.time() - t0 < LIMIT_S and q.poll() is None:
-            log = open(uart, errors="replace").read() if os.path.exists(uart) else ""
-            if phase == "before" and rg.POKED in log:
-                phase, t1 = "after", time.time()
-            if phase == "after" and time.time() - t1 > 3.0:
-                break
-            if "partition B started" in log:
-                gpio[phase].append({"t": round(time.time() - t0, 3), "dir": m.read32(rg.GPIODIR),
-                                    "data": m.read32(rg.GPIODATA)})
+            x = None
+            if started:
+                x = {"t": round(time.time() - t0, 3), "dir": m.read32(rg.GPIODIR),
+                     "data": m.read32(rg.GPIODATA)}
                 page.append({"t": round(time.time() - t0, 2),
                              **dict(zip(rs.SFIELDS, (m.read32(rs.SHARED_PA + 4 * i)
                                                      for i in range(len(rs.SFIELDS)))))})
+            log = open(uart, errors="replace").read() if os.path.exists(uart) else ""
+            started = started or "partition B started" in log
+            phase, t1 = rg.advance(phase, t1, log, time.time())
+            if x is not None:
+                gpio[phase].append(x)
+            if phase == "after" and time.time() - t1 > rg.AFTER_S:
+                break
             time.sleep(0.02)
     finally:
         q.kill()

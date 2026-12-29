@@ -68,6 +68,22 @@ CASES = {
 }
 
 
+AFTER_S = 3.0  # the after-window, from the log read that first shows POKE
+
+
+def advance(phase, t1, log, now):
+    """The sampling phase after a log read: "after" from the first read that
+    shows POKE, which A prints before its store (POKED comes after it, so
+    switching there let samples of a landed store count as "before",
+    CI 2026-12-29, PR #341 G1). The caller reads the pins first and the log
+    second, and labels the sample with the phase this returns, so a
+    "before" sample was taken before A printed POKE, hence before the
+    store. Returns (phase, t1), t1 the time the after-window started."""
+    if phase == "before" and POKE in log:
+        return "after", now
+    return phase, t1
+
+
 def boot(b, d, limit=60):
     """Boot; sample the PL061 before and after A's poke. Returns (log, samples)."""
     uart = os.path.join(d, "uart.log")
@@ -88,17 +104,18 @@ def boot(b, d, limit=60):
         while not os.path.exists(sock) and time.time() - t0 < 10 and q.poll() is None:
             time.sleep(0.05)
         m = pbc.QMP(sock)
-        phase = "before"
+        phase, t1, started = "before", None, False
         while time.time() - t0 < limit and q.poll() is None:
+            x = None
+            if started:  # pins first, then the log that labels them (advance)
+                x = {"t": round(time.time() - t0, 3), "dir": m.read32(GPIODIR), "data": m.read32(GPIODATA)}
             log = open(uart, errors="replace").read() if os.path.exists(uart) else ""
-            if phase == "before" and POKED in log:
-                phase = "after"
-                t1 = time.time()
-            if phase == "after" and time.time() - t1 > 3.0:
+            started = started or "partition B started" in log
+            phase, t1 = advance(phase, t1, log, time.time())
+            if x is not None:
+                samples[phase].append(x)
+            if phase == "after" and time.time() - t1 > AFTER_S:
                 break
-            if "partition B started" in log:
-                samples[phase].append({"t": round(time.time() - t0, 3), "dir": m.read32(GPIODIR),
-                                       "data": m.read32(GPIODATA)})
             time.sleep(0.02)
     finally:
         q.kill()
@@ -114,7 +131,9 @@ def pins(samples, bit):
 
 def checks(name, log, s):
     after = log.split(POKE, 1)[1] if POKE in log else ""
-    denied = "Denied stage-2 violation IPA=0x9030000" in after and "cpu=0" in after
+    # One denial line for A's store into the GPIO page (H5-10): IPA and FAR
+    # 0x9030400 (GPIODIR), on CPU 0
+    denied = rs.denial(after, "0x9030000", "0x9030400", 0)
     # From the first sample in which B's pins are outputs (B sets GPIODIR
     # when its cluster loop starts) to A's store; a fixed window could start
     # before that on a slow host (CI, 2026-12-29).
@@ -166,7 +185,14 @@ def main():
                                 rs.GRANT, os.path.join(d, "readback"), "--wait", "40", "--marker", POKED],
                                capture_output=True, text=True, timeout=300)
             open(os.path.join(d, "readback.txt"), "w").write(p.stdout + p.stderr)
-            got_rb = sorted({f[1] for f in json.load(open(os.path.join(d, "readback", "readback.json")))["findings"]})
+            try:
+                report = json.load(open(os.path.join(d, "readback", "readback.json")))
+            except (OSError, ValueError):
+                report = None
+            # exit status, probe_failure and trigger too (H5-6)
+            got_rb, why = rs.readback_verdict(p.returncode, report)
+            if got_rb is None:
+                raise ValueError(f"read-back cannot be judged: {why}")
         except (OSError, ValueError, KeyError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
             lines += [f"## {name}: {title}", "", f"cannot judge: {e}", ""]
             worst = max(worst, 2)
