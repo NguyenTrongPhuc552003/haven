@@ -1,5 +1,14 @@
 #include "haven/stage2.h"
 
+/* The platform's memory map, for the PA ranges HAVEN keeps for itself;
+ * the same choice as src/core/partition.c (QEMU virt unless the platform
+ * has its own). */
+#if defined(HAVEN_PLATFORM_CIX_P1)
+#include "../../platform/cix-p1/memory.h"
+#else
+#include "../../platform/qemu-virt/memory.h"
+#endif
+
 #ifdef HAVEN_ARCH_ARM64
 extern hv_status_t hv_arch_stage2_init_partition(hv_u32 partition_id);
 extern hv_status_t hv_arch_stage2_map(hv_u32 partition_id, hv_u64 ipa,
@@ -42,6 +51,66 @@ static hv_u8 hv_region_overlaps_pa(const struct hv_mem_region *a,
 				   const struct hv_mem_region *b)
 {
 	return hv_range_overlaps(a->pa_base, a->size, b->pa_base, b->size);
+}
+
+/* PA ranges HAVEN keeps for itself (20261229-a5-haven, H5-3): its image
+ * with the stage-2 table pool, the GIC (emulated for partitions, never
+ * mapped), the SMMU HAVEN programs, and HAVEN's console when no partition
+ * owns that UART. No partition region and no DMA window may overlap one.
+ * Values from the platform's memory.h; sizes as recorded there. */
+struct hv_reserved_pa {
+	hv_u64 base;
+	hv_u64 size;
+};
+
+/* HAVEN's console is reserved unless it is partition A's UART (QEMU's
+ * default console UART0, which A owns and HAVEN shares). */
+#if defined(HAVEN_PLATFORM_CIX_P1)
+#define HV_RESERVED_CONSOLE_PA CIX_HAVEN_CONSOLE_BASE
+#else
+#define HV_RESERVED_CONSOLE_PA QEMU_CONSOLE_BASE
+#endif
+#if defined(PART_A_UART_BASE) && (HV_RESERVED_CONSOLE_PA == PART_A_UART_BASE)
+#define HV_RESERVED_CONSOLE 0
+#else
+#define HV_RESERVED_CONSOLE 1
+#endif
+
+static const struct hv_reserved_pa stage2_reserved[] = {
+	{HAVEN_LOAD_PA, HAVEN_SIZE},
+#if defined(HAVEN_PLATFORM_CIX_P1)
+	/* The distributor's base up to the end of the redistributors: the
+	 * repository records no distributor size and no ITS address, so the
+	 * whole span is kept (refusing more is safe). */
+	{CIX_GIC_DIST_BASE,
+	 CIX_GIC_REDIST_BASE + CIX_GIC_REDIST_SIZE - CIX_GIC_DIST_BASE},
+	{CIX_SMMU0_BASE, CIX_SMMU0_SIZE},
+#else
+	{QEMU_GIC_DIST_BASE, QEMU_GIC_DIST_SIZE},
+	{QEMU_GIC_ITS_BASE, QEMU_GIC_ITS_SIZE},
+	{QEMU_GIC_REDIST_BASE, QEMU_GIC_REDIST_SIZE},
+	{QEMU_SMMU_BASE, QEMU_SMMU_SIZE},
+#endif
+#if HV_RESERVED_CONSOLE
+	{HV_RESERVED_CONSOLE_PA, 0x1000ULL},
+#endif
+};
+
+#define HV_RESERVED_COUNT (sizeof(stage2_reserved) / sizeof(stage2_reserved[0]))
+
+/* 1 when [pa, pa + size) overlaps a range HAVEN keeps for itself. */
+static hv_u8 hv_pa_reserved(hv_u64 pa, hv_u64 size)
+{
+	hv_u32 i;
+
+	for (i = 0U; i < (hv_u32)HV_RESERVED_COUNT; ++i) {
+		if (hv_range_overlaps(pa, size, stage2_reserved[i].base,
+				      stage2_reserved[i].size) != 0U) {
+			return 1U;
+		}
+	}
+
+	return 0U;
 }
 
 static hv_u8 hv_is_page_aligned(hv_u64 value)
@@ -137,11 +206,14 @@ static hv_u8 hv_share_allowed(const struct hv_mem_region *a,
 }
 
 /* No PA overlap between region (about to join partition_id) and another
- * partition's regions, except one single-writer share. */
+ * partition's regions, except single-writer shares with one other
+ * partition. The rule counts partitions, not regions, so it does not
+ * depend on the order in which partitions are mapped: a partition with
+ * two windows on the same share is one sharer (20261229-a5-haven, H5-8). */
 static hv_status_t check_other_partitions(hv_u32 partition_id,
 					  const struct hv_mem_region *region)
 {
-	hv_u32 sharers = 0U;
+	hv_u32 sharer = 0U; /* the other partition sharing region, 0: none */
 	hv_u32 j;
 
 	for (j = 1U; j < HV_MAX_PARTITIONS; ++j) {
@@ -158,10 +230,13 @@ static hv_status_t check_other_partitions(hv_u32 partition_id,
 			if (hv_region_overlaps_pa(region, other) == 0U) {
 				continue;
 			}
-			if (hv_share_allowed(region, other) == 0U ||
-			    ++sharers > 1U) {
+			if (hv_share_allowed(region, other) == 0U) {
 				return HV_EPERM;
 			}
+			if (sharer != 0U && sharer != j) {
+				return HV_EPERM;
+			}
+			sharer = j;
 		}
 	}
 
@@ -200,6 +275,10 @@ static hv_status_t validate_new_regions(hv_u32 partition_id,
 		if (region->ipa_base + region->size < region->ipa_base ||
 		    region->pa_base + region->size < region->pa_base) {
 			return HV_EINVAL;
+		}
+
+		if (hv_pa_reserved(region->pa_base, region->size) != 0U) {
+			return HV_EPERM;
 		}
 
 		for (j = i + 1U; j < count; ++j) {
@@ -281,7 +360,9 @@ hv_status_t hv_stage2_map_partition(const struct hv_partition_mem *cfg)
 						     (hv_u32)region->attrs);
 			if (arch_rc != HV_OK) {
 				hv_u32 rollback_i;
-				for (rollback_i = 0U; rollback_i < i;
+				/* Region i may be mapped in part (H5-7):
+				 * unmap its whole extent as well. */
+				for (rollback_i = 0U; rollback_i <= i;
 				     ++rollback_i) {
 					const struct hv_mem_region *mapped =
 						&cfg->regions[rollback_i];
@@ -345,7 +426,8 @@ hv_status_t hv_stage2_add_regions(const struct hv_partition_mem *cfg)
 		if (rc != HV_OK) {
 			hv_u32 k;
 
-			for (k = 0U; k < i; ++k) {
+			/* Region i may be mapped in part (H5-7). */
+			for (k = 0U; k <= i; ++k) {
 				hv_arch_stage2_unmap(cfg->partition_id,
 						     cfg->regions[k].ipa_base,
 						     cfg->regions[k].size);
@@ -409,6 +491,12 @@ hv_status_t hv_stage2_partition_contains_pa(hv_u32 partition_id, hv_u64 pa_base,
 	}
 
 	if (stage2_partition_mapped[partition_id] == 0U) {
+		return HV_EPERM;
+	}
+
+	/* Never a DMA window over HAVEN's own memory or MMIO (H5-3); the
+	 * partition's regions already exclude it, this keeps the rule local. */
+	if (pa_base + size < pa_base || hv_pa_reserved(pa_base, size) != 0U) {
 		return HV_EPERM;
 	}
 

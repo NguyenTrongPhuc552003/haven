@@ -18,6 +18,19 @@
 #define QEMU_TIMER_FREQ 62500000UL /* 62.5 MHz */
 #define QEMU_NR_CPUS 4
 
+/* Sizes of the MMIO HAVEN keeps for itself (core/mm/stage2.c refuses a
+ * partition region or DMA window over them), and the GICv3 ITS, which no
+ * partition maps. From QEMU's own device list (info qtree, QEMU 11.1) in
+ * docs/methodology/stage2/20261102-partition-b/runs/K2/
+ * readback-v3-max/qmp.json: arm-gicv3 0x0800_0000 + 0x1_0000 and
+ * 0x080A_0000 + 0x8_0000 (4 CPUs x 128 KiB), arm-gicv3-its
+ * 0x0808_0000 + 0x2_0000, arm-smmuv3 0x0905_0000 + 0x2_0000. */
+#define QEMU_GIC_DIST_SIZE 0x00010000UL
+#define QEMU_GIC_REDIST_SIZE (QEMU_NR_CPUS * 0x00020000UL)
+#define QEMU_GIC_ITS_BASE 0x08080000UL
+#define QEMU_GIC_ITS_SIZE 0x00020000UL
+#define QEMU_SMMU_SIZE 0x00020000UL
+
 /* DRAM layout: Haven loads at 0x40000000 */
 #define QEMU_DRAM_BASE 0x40000000UL
 #define QEMU_DRAM_SIZE 0x80000000UL /* 2 GiB */

@@ -51,6 +51,10 @@
  * interrupt: Iort.aslc gives SMMU0 PCIEHUB_EXT_TCU_EVENT_Q_IRPT_NS_
  * INTERRUPT_ID = 107 (InterruptId.h). */
 #define CIX_SMMU0_BASE 0x0B010000UL
+/* ASSUMPTION: the register file is the two 64 KiB pages the SMMUv3
+ * architecture defines (Page 0 and Page 1); data/ gives no size. Used by
+ * core/mm/stage2.c to keep partitions off HAVEN's SMMU. */
+#define CIX_SMMU0_SIZE 0x00020000UL
 #define CIX_SMMU0_EVTQ_INTID 107U
 
 /* CPUs: 12 (dsc PcdCoreCount; sky1.dtsi cpu@0 to cpu@b00). MPIDR has the

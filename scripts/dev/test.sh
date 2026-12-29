@@ -48,6 +48,26 @@ mkdir -p build/tests
 
 ./build/tests/test_stage2_shared
 
+# HAVEN's reserved ranges per platform and console (20261229-a5-haven, H5-3)
+for _rv in "default:" "console1:-DHAVEN_CONSOLE_UART=1" \
+	"cix:-DHAVEN_PLATFORM_CIX_P1" \
+	"cix_fl:-DHAVEN_PLATFORM_CIX_P1 -DHAVEN_CIX_FIRST_LIGHT"; do
+	# shellcheck disable=SC2086
+	"$CC_BIN" -std=c11 -Wall -Wextra -Werror -Iinclude -I. ${_rv#*:} \
+		tests/unit/test_stage2_reserved.c \
+		src/core/mm/stage2.c \
+		-o "build/tests/test_stage2_reserved_${_rv%%:*}"
+	"./build/tests/test_stage2_reserved_${_rv%%:*}"
+done
+
+# Rollback of a partly mapped region, fake arch layer (H5-7)
+"$CC_BIN" -std=c11 -Wall -Wextra -Werror -Iinclude -I. -DHAVEN_ARCH_ARM64 \
+	tests/unit/test_stage2_rollback.c \
+	src/core/mm/stage2.c \
+	-o build/tests/test_stage2_rollback
+
+./build/tests/test_stage2_rollback
+
 "$CC_BIN" -std=c11 -Wall -Wextra -Werror -Iinclude -I. \
 	tests/unit/test_smmu_ste.c \
 	-o build/tests/test_smmu_ste

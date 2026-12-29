@@ -11,14 +11,17 @@
  *   3. Refused with HV_EINVAL: a shared region that is Device or executable,
  *      and unknown region flags.
  *   4. hv_stage2_partition_contains_pa() ignores shared regions, so a DMA
- *      window can never target shared memory. */
+ *      window can never target shared memory.
+ *   5. The rule counts partitions, not regions (H5-8, 20261229-a5-haven):
+ *      a partition with two read-only windows on the same share and a
+ *      writer in another partition get the same answer in both orders. */
 
 #include <assert.h>
 #include <stdio.h>
 
 #include "haven/stage2.h"
 
-#define RAM_A 0x80000000ULL
+#define RAM_A 0x88000000ULL /* above HAVEN's image (H5-3) */
 #define RAM_B 0x90000000ULL
 #define SHARED 0xA0000000ULL
 #define SZ 0x200000ULL
@@ -149,6 +152,59 @@ static void test_contains_pa_ignores_shared(void)
 	assert(hv_stage2_partition_contains_pa(2U, SHARED, 0x1000ULL) == HV_EPERM);
 }
 
+/* Map partition id with its RAM and two windows on the same share. */
+static hv_status_t map3(hv_u32 id, hv_u64 ram_pa, struct hv_mem_region w0,
+			struct hv_mem_region w1)
+{
+	static struct hv_mem_region regs[8][3];
+	struct hv_partition_mem cfg = {
+		.partition_id = id, .regions = regs[id], .region_count = 3U};
+
+	regs[id][0] = ram(ram_pa);
+	regs[id][1] = w0;
+	regs[id][2] = w1;
+	return hv_stage2_map_partition(&cfg);
+}
+
+static void test_two_windows_order_independent(void)
+{
+	struct hv_mem_region w0 = shared(SHARED, SZ, RO, HV_REGION_SHARED);
+	struct hv_mem_region w1 = shared(SHARED, SZ, RO, HV_REGION_SHARED);
+	struct hv_mem_region wr = shared(SHARED, SZ, RW, HV_REGION_SHARED);
+	struct hv_mem_region w1_rw = shared(SHARED, SZ, RW, HV_REGION_SHARED);
+
+	w1.ipa_base = 0x72000000ULL;
+	w1_rw.ipa_base = 0x72000000ULL;
+
+	/* Reader with two windows first, then the writer. */
+	reset();
+	assert(map3(1U, RAM_A, w0, w1) == HV_OK);
+	assert(map2(2U, RAM_B, wr) == HV_OK);
+	/* Writer first, then the reader with two windows: the same answer. */
+	reset();
+	assert(map2(2U, RAM_B, wr) == HV_OK);
+	assert(map3(1U, RAM_A, w0, w1) == HV_OK);
+
+	/* Still one other partition only: a third is refused either way. */
+	assert(map2(3U, 0xB0000000ULL, shared(SHARED, SZ, RO,
+					      HV_REGION_SHARED)) == HV_EPERM);
+	reset();
+	assert(map3(1U, RAM_A, w0, w1) == HV_OK);
+	assert(map2(3U, 0xB0000000ULL, shared(SHARED, SZ, RO,
+					      HV_REGION_SHARED)) == HV_OK);
+	assert(map2(2U, RAM_B, wr) == HV_EPERM);
+
+	/* Two writers stay refused in both orders when one of the windows
+	 * is writable. */
+	reset();
+	assert(map3(1U, RAM_A, w0, w1_rw) == HV_OK);
+	assert(map2(2U, RAM_B, wr) == HV_EPERM);
+	reset();
+	assert(map2(2U, RAM_B, wr) == HV_OK);
+	assert(map3(1U, RAM_A, w0, w1_rw) == HV_EPERM);
+	printf("[PASS] two windows on one share: same answer in both orders\n");
+}
+
 int main(void)
 {
 	test_single_writer_pair();
@@ -156,6 +212,7 @@ int main(void)
 	test_third_partition();
 	test_invalid_shared();
 	test_contains_pa_ignores_shared();
+	test_two_windows_order_independent();
 	printf("test_stage2_shared: all checks passed\n");
 	return 0;
 }

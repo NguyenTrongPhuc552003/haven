@@ -200,7 +200,7 @@ static void test_budget_contract(void)
 static void test_stage2_add_regions(void)
 {
 	struct hv_mem_region ram[1] = {{.ipa_base = 0x40000000,
-					.pa_base = 0x80000000,
+					.pa_base = 0x88000000, /* above HAVEN's image (H5-3) */
 					.size = 0x100000,
 					.attrs = HV_MEM_RWX}};
 	struct hv_mem_region other_ram[1] = {{.ipa_base = 0x40000000,
