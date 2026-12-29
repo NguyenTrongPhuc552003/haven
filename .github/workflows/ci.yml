@@ -289,6 +289,12 @@ jobs:
         env:
           IMAGE: ${{ steps.lp.outputs.image }}
         run: python3 docs/methodology/stage2/20261227-crash-containment/run_crash.py "$PWD" "$IMAGE" build/crash
+      # Linux in A shows the cluster's shared page, cannot write it, then
+      # crashes while B goes on (docs/methodology/stage2/20261229-linux-hmi).
+      - name: Cockpit HMI (Linux reads the cluster's shared page)
+        env:
+          IMAGE: ${{ steps.lp.outputs.image }}
+        run: python3 docs/methodology/stage2/20261229-linux-hmi/run_hmi.py "$PWD" "$IMAGE" build/hmi
       # The R1 demo bundle's scene D2 from the bundle's own files, as
       # r1-demo.yml runs it (a placeholder stands in for the try archive).
       - name: Demo bundle, scene D2 from the bundle
@@ -304,7 +310,7 @@ jobs:
           python3 build/demo/*/run-scene-d2.py build/scene-d2
       - name: Show the UART logs on failure
         if: failure()
-        run: for f in build/linux-runs/N*/uart.log build/linux-max/N*/uart.log build/linux-b2/N*/uart.log build/crash/K*/uart.log build/scene-d2/K1/uart.log; do [ -f "$f" ] || continue; echo "== $f"; tail -60 "$f"; done
+        run: for f in build/linux-runs/N*/uart.log build/linux-max/N*/uart.log build/linux-b2/N*/uart.log build/crash/K*/uart.log build/scene-d2/K1/uart.log build/hmi/uart.log; do [ -f "$f" ] || continue; echo "== $f"; tail -60 "$f"; done
 
   ci-ok:
     name: ci ok

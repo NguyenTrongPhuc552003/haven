@@ -1,0 +1,53 @@
+# The cockpit's HMI on QEMU (W6)
+
+**Status:** set up 2026-12-29 (owner approved next step 2 that day);
+results from CI below. Design: `docs/architecture/cockpit-demo.md`.
+Labels: **[F]** observed, **[I]** inference, **[H]** expectation.
+
+## Question
+
+Can Linux in partition A show what the "instrument cluster" in partition B
+publishes, without being able to change it, and does B go on publishing
+when Linux crashes?
+
+## Setup
+
+| Part | What |
+| - | - |
+| HAVEN | qemu-psci, partition A on two vCPUs, `HAVEN_GUEST_B_CLUSTER`, `HAVEN_PART_B_BUDGET_OFF`, `HAVEN_SHARED_PAGE` (built by `run_crash.py`'s `prepare_case`) |
+| Partition A | the pinned SDK kernel; /init = `hmi-init.c`; the initramfs holds `/dev/mem` (char 1,1) |
+| HMI | `hmi-init.c` maps the page (IPA 0x7100_0000) read-only through `/dev/mem`, reads B's record ten times 0.5 s apart under the sequence lock and prints the gauge; then maps it writable and stores one word 0x100 past the start; then crashes the kernel through sysrq |
+| Host | reads the page's PA over QMP twice, 3 s apart, after Linux's panic |
+
+Partition A's device tree does not describe the page: Linux reaches it
+only through `/dev/mem`, which `STRICT_DEVMEM` allows for addresses that
+are not System RAM [I].
+
+## Checks, written before the first run [H]
+
+1. HAVEN mapped the shared page.
+2. The HMI read the cluster's record at least 8 times.
+3. B's ticks rose across the HMI's reads.
+4. The gauge moved (at least two speed values).
+5. Every read was consistent (even sequence numbers).
+6. HAVEN denied the HMI's store at IPA 0x7100_0000 (a stage-2 permission
+   fault from Linux user space).
+7. The HMI saw its store had no effect.
+8. Linux crashed on request.
+9. B went on publishing after the panic (host view, ticks up by at least
+   1000 in 3 s).
+10. No HAVEN fault.
+
+Run: `run_hmi.py HAVEN_REPO IMAGE OUT`; CI: the `linux-partition` job,
+step "Cockpit HMI".
+
+## Results
+
+To be filled from the first CI run.
+
+## Limits
+
+- The "dashboard" is console text; the board's HMI draws on the monitor
+  (GPU or the UEFI framebuffer) from the same record.
+- QEMU models no caches; on the board the HMI's mapping must be cacheable
+  and coherent with B's writes, or B must clean the line (W6 on the board).
