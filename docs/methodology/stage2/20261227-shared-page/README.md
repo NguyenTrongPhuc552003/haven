@@ -21,7 +21,7 @@ refusing a second writer?
 | Reader | bare-metal A (`tests/demos/guest_a_shared.c`): waits for the record, reads it twice 1 s apart, then stores one word at IPA 0x7100_0100 and reads it back |
 | Host | reads the page's PA over QMP every 0.5 s |
 
-Run: `run_shared.py HAVEN_REPO OUT [P0,P1,P2,P3]`. Read-back (W2c) uses
+Run: `run_shared.py HAVEN_REPO OUT [P0,P1,P2,P3,P4]`. Read-back (W2c) uses
 `grant-shared.json`: the try bundle's grant (`20261108-el3-readback/
 grant-demo-cpus.json`) with the page in both partitions (`"shared": true`),
 no HAVEN timer PPI on CPU 2 (B has no budget) and no DMA device (QEMU
@@ -33,6 +33,7 @@ before 9.2 has no SMMU stage 2, so HAVEN would withhold it).
 | P1 | `HAVEN_SHARED_PAGE_A_RW` (two writers in G) | refuses B | B never starts |
 | P2 | seeded: `hv_s2_hw_attrs` maps every region writable (MM1 again) | passes (G has one writer) | A's store takes effect; read-back: access drift and shared writer drift |
 | P3 | seeded: writer and reader swapped in G (A writes, B reads) | passes (still one writer) | B's stores denied, A gets no record; read-back: access drift and shared writer drift |
+| P4 | seeded S5-2: HAVEN's EL2 code also maps the 2 MiB below A's window, the top of B's RAM, read-only into A (past admission) | passes | A's read below the page is not denied; read-back: extra binding, cross-partition alias (and extent drift, see results) |
 
 Read-back's relation (`compare_aliases`, `tools/readback/readback.py`): an
 alias between partitions is allowed only inside a range both grant as
@@ -44,7 +45,8 @@ grant's single writer. Unit tests: `tools/readback/test_shared_alias.py`.
 P0: HAVEN maps the page; A reads B's record twice with even sequence
 numbers and B's ticks advance by at least 500 between the reads; A's store
 is denied at IPA 0x7100_0000 (FAR 0x7100_0100, CPU 0), decoded as a 4-byte
-write and ignored; A sees no effect; the host sees the record with rising
+write and ignored; A sees no effect; A's read 4 KiB below the page is
+denied; the host sees the record with rising
 ticks; B started; no HAVEN panic.
 
 P1 (negative control): admission refuses partition B ("partition B stage-2
@@ -68,6 +70,16 @@ first run failed one check written in advance ("A's store took effect"):
 B's stores are denied (31 denials logged), so B never publishes and A,
 finding no record within 15 s, never tries its store. The expectation was
 wrong, not the system; P3 now checks the denials and the missing record.
+P4 (S5-2, added 2026-12-29) [F]: A's read 4 KiB below its window is denied
+in P0 and not in P4; read-back reports extra binding (IPA 0x70e0_0000 +
+4 MiB), two cross-partition aliases (PA 0xa460_0000, B's RAM, and PA
+0xa480_0000, the page, which the merged run no longer keeps inside the
+share) and extent drift on "A shared page". The expectation written before
+the run had the first two classes only: the extra block is contiguous with
+A's window in IPA and PA, so read-back sees one 4 MiB run crossing the
+grant. The finding is right and more precise than predicted; the
+expectation now lists all three.
+
 This is the RQ-A pattern on the use case: two configuration faults that
 pass the configuration check, one of which (P3) silently cuts the cluster
 off from the HMI, and both found only by reading the enforced state.

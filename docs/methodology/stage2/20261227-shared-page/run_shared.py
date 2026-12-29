@@ -78,9 +78,11 @@ CASES = {
     # Single writer, but the wrong one: A writes, B reads. Admission passes.
     "P3": ("seeded: writer and reader swapped", [], SWAP, ["access drift", "shared writer drift"]),
     # S5-2: A's window reaches 2 MiB past the share, into B's RAM, below
-    # admission. Expected before the first run.
+    # admission. Written before the first run without "extent drift", which
+    # read-back also reports: the extra block is contiguous with A's window
+    # in IPA and PA, so A's leaf run is 4 MiB and crosses the grant (README).
     "P4": ("seeded S5-2: A's window extends into B's RAM", [], WINDOW_PAST_SHARE,
-           ["cross-partition alias", "extra binding"]),
+           ["cross-partition alias", "extent drift", "extra binding"]),
 }
 DONE = "PARTITION_A: shared test done"
 REFUSED = "partition B stage-2 mapping failed"
