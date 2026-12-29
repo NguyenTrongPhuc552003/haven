@@ -11,9 +11,12 @@ emulates for the partition (for the Linux profile: the GIC distributor
 needs no grant.
 
 What the guest is told must be what it is granted:
-- memory: every memory node range lies in RAM granted to the partition
-  (a Normal-memory region);
-- initramfs: /chosen linux,initrd-start..end lies in granted RAM;
+- memory: every memory node range lies in RAM granted to the partition:
+  writable (RW or RWX), non-shared Normal regions; a read-only or shared
+  region is named as such (2026-12-29, H5-1 of
+  docs/methodology/stage2/20261229-a5-haven/tools.md);
+- initramfs: /chosen linux,initrd-start..end lies in that same writable,
+  non-shared RAM (the kernel frees and reuses it);
 - device registers: every reg range of an enabled device node lies in a
   device region granted to the partition, or in an emulated range; when
   another partition holds that range, the finding names it (S5-5 of
@@ -171,10 +174,35 @@ def spi_owner(g, pid, intid):
     return f"; granted to partition {s['partition']}" if s and int(s["partition"]) != int(pid) else ""
 
 
+WRITABLE = {"RW", "RWX"}
+
+
+def ram_problem(base, size, normal, private):
+    """Why [base, base+size) is not RAM the partition may use as its own
+    (memory nodes, the initramfs; 20261229-a5-haven, H5-1): "" when it lies
+    in writable, non-shared Normal regions; "read-only" or "shared" when it
+    lies in granted Normal memory that is one of those; None when it is not
+    granted Normal memory at all (the caller's older finding text).
+    normal and private are lists of (ipa, size, region)."""
+    if inside(base, size, [(b, z) for b, z, _ in private]):
+        return ""
+    if not inside(base, size, [(b, z) for b, z, _ in normal]):
+        return None
+    hit = [r for b, z, r in normal if base < b + z and b < base + size]
+    kinds = []
+    if any(r.get("shared") for r in hit):
+        kinds.append("shared")
+    if any(r["attrs"] not in WRITABLE for r in hit):
+        kinds.append("read-only")
+    return " and ".join(kinds) or "shared"
+
+
 def check(g, root, pid, emulated, vgic_intids=None):
     pid = int(pid)
     regions = g["partitions"].get(str(pid), [])
-    ram = [(int(r["ipa"], 16), int(r["size"], 16)) for r in regions if r["attrs"] in NORMAL]
+    normal = [(int(r["ipa"], 16), int(r["size"], 16), r) for r in regions if r["attrs"] in NORMAL]
+    # RAM the partition may hand to its kernel: writable and not shared (H5-1)
+    private = [x for x in normal if x[2]["attrs"] in WRITABLE and not x[2].get("shared")]
     dev = [(int(r["ipa"], 16), int(r["size"], 16)) for r in regions if r["attrs"] in DEVICE] + list(emulated)
     gic = g.get("gic", {})
     spis = {int(i) for i, s in gic.get("spis", {}).items() if int(s["partition"]) == pid}
@@ -206,13 +234,21 @@ def check(g, root, pid, emulated, vgic_intids=None):
         compat = strs(p.get("compatible", b""))
         if path == "/chosen" and "linux,initrd-start" in p and "linux,initrd-end" in p:
             s, e = num(cells(p["linux,initrd-start"])), num(cells(p["linux,initrd-end"]))
-            if e > s and not inside(s, e - s, ram):
+            why = ram_problem(s, e - s, normal, private) if e > s else ""
+            if why is None:
                 findings.append(f"/chosen: initramfs {s:#x}-{e:#x} not in RAM granted to partition {pid}")
+            elif why:
+                findings.append(f"/chosen: initramfs {s:#x}-{e:#x} in {why} memory of partition {pid}, "
+                                "not writable RAM of its own")
         if "reg" in p and not path.startswith("/cpus"):
             is_mem = strs(p.get("device_type", b"")) == ["memory"]
             for base, size in ranges_of(p["reg"], ac, sc):
-                if is_mem and not inside(base, size, ram):
+                why = ram_problem(base, size, normal, private) if is_mem else ""
+                if why is None:
                     findings.append(f"{path}: memory {base:#x}+{size:#x} not granted to partition {pid}")
+                elif why:
+                    findings.append(f"{path}: memory {base:#x}+{size:#x} is {why} memory of partition {pid}, "
+                                    "not writable RAM of its own")
                 elif not is_mem and size and not inside(base, size, dev):
                     findings.append(f"{path}: registers {base:#x}+{size:#x} not granted to partition {pid}"
                                     + owner(g, pid, base, size))
