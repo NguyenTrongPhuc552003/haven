@@ -1,0 +1,20 @@
+diff --git a/src/core/partition.c b/src/core/partition.c
+index b7c9068..a85f085 100644
+--- a/src/core/partition.c
++++ b/src/core/partition.c
+@@ -1136,6 +1136,15 @@ void partitions_launch(void)
+ 		"HAVEN: partition A mapped PA=0x%lx IPA=0x%lx size=%uMB + UART MMIO\n",
+ 		(unsigned long)PART_A_PA_BASE, (unsigned long)PART_A_IPA_BASE,
+ 		(unsigned)(PART_A_SIZE >> 20));
++#ifdef HAVEN_GUEST_B_GPIO
++	{
++		extern hv_status_t hv_arch_stage2_map(hv_u32, hv_u64, hv_u64, hv_u64,
++						      hv_u32);
++		(void)hv_arch_stage2_map(PARTITION_A_ID, PART_B_GPIO_BASE,
++					 PART_B_GPIO_BASE, PART_B_GPIO_SIZE,
++					 HV_MEM_DEVICE_RW);
++	}
++#endif
+ 
+ #ifdef PART_B_SIZE
+ 	st = hv_stage2_map_partition(&part_b_mem_cfg);

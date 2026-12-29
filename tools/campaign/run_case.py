@@ -25,6 +25,10 @@ the patch (if any) is applied there, and the methods run on that copy:
 Scenario 2 (--scenario linux2, s2/README.md; linux2.py) replaces M2, M4, M5
 and M6 with the Linux-in-A runs; M1 and M3 are shared.
 
+Scenario 4 (--scenario cockpit, cockpit.py) runs M1 to M4 and M6 on the
+cockpit build (docs/architecture/cockpit-demo.md); its grant is
+20261227-cluster-gpio/grant-cluster.json.
+
 Scenario 3 (--scenario grant2, s3/README.md) is scenario 1 on builds with
 HAVEN_CAMPAIGN_GRANT2=ON: M6 and M7 boot with partition A's second DMA
 device (GRANT2_DEVICE, at 00:1f.7) as well; the case's grant should be
@@ -257,6 +261,9 @@ def run(args):
         grant = os.path.abspath(args.grant)
         if args.scenario in ("linux2", "linux3"):
             methods = linux2_methods(args, src, cdir, grant)
+        elif args.scenario == "cockpit":
+            import cockpit
+            methods = cockpit.methods(sys.modules[__name__], src, cdir, grant)
         else:
             methods = boot_methods(src, cdir, grant, args.tfa, args.scenario == "grant2")
     finally:
@@ -361,10 +368,11 @@ def main(argv=None):
     ap.add_argument("--grant", required=True)
     ap.add_argument("--patch")
     ap.add_argument("--repo", default=os.path.join(HERE, "..", ".."))
-    ap.add_argument("--scenario", choices=["boot", "linux2", "linux3", "grant2"], default="boot",
+    ap.add_argument("--scenario", choices=["boot", "linux2", "linux3", "grant2", "cockpit"], default="boot",
                     help="boot: scenario 1; linux2: Linux in A with two vCPUs (needs --image, --kdal, --ko); "
                          "linux3: the same with three vCPUs (20261128-readback-n3/); "
-                         "grant2: scenario 3, scenario 1 with grant 2 (s3/README.md)")
+                         "grant2: scenario 3, scenario 1 with grant 2 (s3/README.md); "
+                         "cockpit: scenario 4, the cockpit build (cockpit.py)")
     ap.add_argument("--tfa", help="boot: TF-A release directory with the EL3 read-back service, for M7")
     ap.add_argument("--image", help="linux2: the SDK kernel Image")
     ap.add_argument("--kdal", help="linux2: KDAL's source tree (scripts/ci/mkcpio.py)")

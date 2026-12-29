@@ -49,13 +49,16 @@ A_MAPPED = '''		(unsigned)(PART_A_SIZE >> 20));
 '''
 # HAVEN's EL2 code maps B's GPIO into A directly, as a bug would, past
 # hv_stage2_map_partition's checks (the try bundle's fault-el2-maps-b pattern).
-EL2_MAPS_GPIO = [(PART, A_MAPPED, A_MAPPED + '''	{
+# Inside the feature's #ifdef, so the other builds are untouched.
+EL2_MAPS_GPIO = [(PART, A_MAPPED, A_MAPPED + '''#ifdef HAVEN_GUEST_B_GPIO
+	{
 		extern hv_status_t hv_arch_stage2_map(hv_u32, hv_u64, hv_u64, hv_u64,
 						      hv_u32);
 		(void)hv_arch_stage2_map(PARTITION_A_ID, PART_B_GPIO_BASE,
 					 PART_B_GPIO_BASE, PART_B_GPIO_SIZE,
 					 HV_MEM_DEVICE_RW);
 	}
+#endif
 ''')]
 # name: (title, source edits, read-back finding classes expected)
 CASES = {

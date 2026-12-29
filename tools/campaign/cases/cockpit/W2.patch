@@ -1,0 +1,22 @@
+diff --git a/src/core/partition.c b/src/core/partition.c
+index b7c9068..651fcf1 100644
+--- a/src/core/partition.c
++++ b/src/core/partition.c
+@@ -108,7 +108,7 @@ static const struct hv_mem_region part_a_regions[] = {
+ 		 * must refuse (20261227-shared-page, case P1). */
+ 		.attrs = HV_MEM_R | HV_MEM_W,
+ #else
+-		.attrs = HV_MEM_R,
++		.attrs = HV_MEM_R | HV_MEM_W,
+ #endif
+ 		.flags = HV_REGION_SHARED,
+ 	},
+@@ -138,7 +138,7 @@ static const struct hv_mem_region part_b_regions[] = {
+ 		.ipa_base = SHARED_PAGE_B_IPA,
+ 		.pa_base = SHARED_PAGE_PA,
+ 		.size = SHARED_PAGE_SIZE,
+-		.attrs = HV_MEM_R | HV_MEM_W,
++		.attrs = HV_MEM_R,
+ 		.flags = HV_REGION_SHARED,
+ 	},
+ #endif

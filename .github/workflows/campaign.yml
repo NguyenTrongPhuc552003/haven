@@ -19,9 +19,9 @@ on:
         required: true
         default: "2"
       scenario:
-        description: "boot: one boot of the bare test guests (scenario 1); linux2: Linux in A with two vCPUs (s2/README.md); linux3: with three (20261128-readback-n3); grant2: scenario 1 with grant 2 (s3/README.md)"
+        description: "boot: one boot of the bare test guests (scenario 1); linux2: Linux in A with two vCPUs (s2/README.md); linux3: with three (20261128-readback-n3); grant2: scenario 1 with grant 2 (s3/README.md); cockpit: scenario 4, the cockpit build (tools/campaign/cockpit.py)"
         type: choice
-        options: [boot, linux2, linux3, grant2]
+        options: [boot, linux2, linux3, grant2, cockpit]
         default: boot
       sealed:
         description: Hash file of a sealed archive (step C3); when set, cases is ignored
@@ -79,7 +79,7 @@ jobs:
 
   run:
     needs: plan
-    if: inputs.scenario == 'boot' || inputs.scenario == 'grant2'
+    if: inputs.scenario == 'boot' || inputs.scenario == 'grant2' || inputs.scenario == 'cockpit'
     name: cases shard ${{ matrix.shard }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
