@@ -62,6 +62,11 @@ extern void hv_printk(const char *fmt, ...) __attribute__((weak));
 #define ESR_FSC_S2_FIRST 0x04U /* first fault code (translation level 0) */
 #define ESR_FSC_S2_LAST 0x0FU /* last  fault code (permission level 3)  */
 #define ESR_ISS_S1PTW (1U << 7) /* stage-1 page table walk flag */
+#define ESR_ISS_WNR 0x40U /* data abort: write, not read (bit 6) */
+#define ESR_FSC_TYPE_MASK 0x3CU /* fault type without the level */
+#define ESR_FSC_PERM 0x0CU /* permission fault, any level */
+#define PAR_F 0x1ULL /* PAR_EL1.F: the translation failed */
+#define PAR_PA_MASK 0x000FFFFFFFFFF000ULL /* PAR_EL1 PA[51:12] */
 
 /**
  * Maximum interrupt routing entries.
@@ -334,6 +339,30 @@ hv_s2_fault_action_t hv_s2_fault_action(hv_u64 esr)
 	return (ec == ESR_EC_IABT_LOW) ? HV_S2F_STOP : HV_S2F_SKIP;
 }
 
+int hv_s2_hpfar_valid(hv_u64 esr)
+{
+	if ((esr & (hv_u64)ESR_ISS_S1PTW) != 0U) {
+		return 1;
+	}
+	return (esr & ESR_FSC_TYPE_MASK) != ESR_FSC_PERM;
+}
+
+int hv_s2_at_write(hv_u64 esr)
+{
+	hv_u32 ec = (hv_u32)((esr >> ESR_EC_SHIFT) & ESR_EC_MASK);
+
+	return ec == ESR_EC_DABT_LOW && (esr & (hv_u64)ESR_ISS_WNR) != 0U;
+}
+
+int hv_s2_par_to_ipa(hv_u64 par, hv_u64 *ipa)
+{
+	if ((par & PAR_F) != 0U || ipa == NULL) {
+		return -1;
+	}
+	*ipa = par & PAR_PA_MASK;
+	return 0;
+}
+
 #ifdef HAVEN_ARCH_ARM64
 /* PSCI over HVC, or over SMC trapped by HCR_EL2.TSC. The caller's x0..x3
  * are at frame+0..24 (save_minimal layout); the result goes back in x0.
@@ -534,6 +563,32 @@ static void hv_handle_psci_call(hv_u32 ec, hv_u64 sp)
 }
 #endif
 
+#ifdef HAVEN_ARCH_ARM64
+/* The faulting IPA when HPFAR_EL2 may be UNKNOWN (H5-4): stage 1 of the
+ * guest's EL1&0 regime, whose registers still hold the guest's values at
+ * this point, translates FAR_EL2 (AT S1E1R or S1E1W, which ignore PAN; a
+ * stage-2 fault on the walk is reported in PAR_EL1, not taken). PAR_EL1
+ * is the guest's: it is restored before returning. */
+static int s2_ipa_from_far(hv_u64 *ipa)
+{
+	hv_u64 far = current_exc_context.far; /* set by hv_handle_sync */
+	hv_u64 saved;
+	hv_u64 par;
+
+	__asm__ volatile("mrs %0, par_el1" : "=r"(saved));
+	if (hv_s2_at_write(current_exc_context.esr)) {
+		__asm__ volatile("at s1e1w, %0" : : "r"(far));
+	} else {
+		__asm__ volatile("at s1e1r, %0" : : "r"(far));
+	}
+	__asm__ volatile("isb" : : : "memory");
+	__asm__ volatile("mrs %0, par_el1" : "=r"(par));
+	__asm__ volatile("msr par_el1, %0" : : "r"(saved));
+	__asm__ volatile("isb" : : : "memory");
+	return hv_s2_par_to_ipa(par, ipa);
+}
+#endif
+
 void hv_handle_sync(hv_u64 esr, hv_u64 far, hv_u64 sp)
 {
 	current_exc_context.esr = esr;
@@ -560,18 +615,26 @@ void hv_handle_sync(hv_u64 esr, hv_u64 far, hv_u64 sp)
 
 		/* Direct stage-2 abort from a guest: log it, then either skip the
 		 * instruction (data abort) or stop the partition (instruction
-		 * abort). HPFAR_EL2 bits[47:4] hold IPA[51:8]; for a direct
+		 * abort). HPFAR_EL2 bits[47:4] hold IPA[51:12]; for a direct
 		 * permission fault the value may be UNKNOWN (FINDINGS EX1), so
-		 * judge permission faults by ESR and FAR. */
+		 * the IPA is then FAR_EL2 translated by the guest's stage 1, or
+		 * printed as unknown (H5-4). */
 		if (action != HV_S2F_NOT_S2) {
 			hv_u64 hpfar;
-			hv_u64 ipa;
+			hv_u64 ipa = 0U;
+			int ipa_known;
 			hv_mmio_access_t acc;
 			int decoded = -1;
 			int logged;
 
-			__asm__ volatile("mrs %0, hpfar_el2" : "=r"(hpfar));
-			ipa = (hpfar & ~0xFULL) << 8;
+			if (hv_s2_hpfar_valid(esr)) {
+				__asm__ volatile("mrs %0, hpfar_el2"
+						 : "=r"(hpfar));
+				ipa = (hpfar & ~0xFULL) << 8;
+				ipa_known = 1;
+			} else {
+				ipa_known = s2_ipa_from_far(&ipa) == 0;
+			}
 
 			/* Data abort on an unmapped page (translation fault, so
 			 * HPFAR is valid): emulate it if a device model is
@@ -589,11 +652,20 @@ void hv_handle_sync(hv_u64 esr, hv_u64 far, hv_u64 sp)
 			}
 
 			logged = hv_denied_note(hv_arch_cpu_id());
-			if (logged && hv_printk)
+			if (logged && hv_printk && ipa_known)
 				hv_printk("HAVEN: Denied stage-2 violation "
 					  "IPA=0x%lx FAR=0x%lx ESR=0x%lx "
 					  "cpu=%u n=%lu\n",
 					  (unsigned long)ipa,
+					  (unsigned long)far,
+					  (unsigned long)esr,
+					  (unsigned)hv_arch_cpu_id(),
+					  (unsigned long)hv_denied_count(
+						  hv_arch_cpu_id()));
+			else if (logged && hv_printk)
+				hv_printk("HAVEN: Denied stage-2 violation "
+					  "IPA=unknown FAR=0x%lx ESR=0x%lx "
+					  "cpu=%u n=%lu\n",
 					  (unsigned long)far,
 					  (unsigned long)esr,
 					  (unsigned)hv_arch_cpu_id(),
@@ -617,7 +689,7 @@ void hv_handle_sync(hv_u64 esr, hv_u64 far, hv_u64 sp)
 			/* Denied access with a decodable syndrome: a load reads
 			 * as zero, a store is ignored (RAZ/WI). */
 			if (decoded == 0) {
-				if (logged && hv_printk)
+				if (logged && hv_printk && ipa_known)
 					hv_printk(
 						"HAVEN: decoded: %s %u bytes, "
 						"reg %c%u, IPA=0x%lx; %s\n",
@@ -627,6 +699,16 @@ void hv_handle_sync(hv_u64 esr, hv_u64 far, hv_u64 sp)
 						(unsigned)acc.reg,
 						(unsigned long)(ipa |
 								(far & 0xFFFU)),
+						acc.write ? "ignored" :
+							    "reads as zero");
+				else if (logged && hv_printk)
+					hv_printk(
+						"HAVEN: decoded: %s %u bytes, "
+						"reg %c%u, IPA=unknown; %s\n",
+						acc.write ? "write" : "read",
+						(unsigned)acc.size,
+						acc.reg64 ? 'x' : 'w',
+						(unsigned)acc.reg,
 						acc.write ? "ignored" :
 							    "reads as zero");
 				if (!acc.write)
