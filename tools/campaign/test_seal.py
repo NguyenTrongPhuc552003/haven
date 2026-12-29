@@ -79,6 +79,12 @@ class Seal(unittest.TestCase):
         with tarfile.open(d + ".tar.gz") as t:
             self.assertEqual(json.load(t.extractfile("cases.json"))["source"], "an agent")
 
+    def test_grant(self):  # scenario 4 (s4/README.md): the cockpit grant
+        d = owner_dir(self.root)
+        self.assertEqual(seal.collect(d)[0]["grant"], seal.GRANT)
+        g = "docs/methodology/stage2/20261227-cluster-gpio/grant-cluster.json"
+        self.assertEqual(seal.collect(d, grant=g)[0]["grant"], g)
+
     def test_refusals(self):
         with self.assertRaises(seal.SealError):
             seal.collect(owner_dir(self.root, cls="NOT-A-CLASS"))

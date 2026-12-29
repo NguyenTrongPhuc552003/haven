@@ -16,7 +16,8 @@ and builds the host tests, qemu-direct and qemu-psci, printing only
 
 --source TEXT names who wrote the cases in cases.json (default: the
 owner); the c3 record's amendment of 2026-11-29 uses it for the cases a
-read-only agent wrote.
+read-only agent wrote. --grant PATH sets the cases' grant (scenario 4's
+blind cases, s4/README.md, use the cockpit grant).
 
 Usage: seal.py DIR [--build-check] [--repo REPO] [--source TEXT]
 """
@@ -92,7 +93,7 @@ def build_archive(files):
     return gzip.compress(raw.getvalue(), compresslevel=9, mtime=0)
 
 
-def collect(d, prefix="H", source="campaign step C3, the owner's held-out cases"):
+def collect(d, prefix="H", source="campaign step C3, the owner's held-out cases", grant=GRANT):
     """DIR's patches and their .json files into (cases document, archive bytes)."""
     pat = re.compile(prefix + r"([0-9]+)\.patch")
     patches = sorted((n for n in os.listdir(d) if pat.fullmatch(n)), key=lambda n: int(pat.fullmatch(n).group(1)))
@@ -111,7 +112,7 @@ def collect(d, prefix="H", source="campaign step C3, the owner's held-out cases"
         cases.append({"case": cid, "class": meta.get("class"), "source": "heldout", "patch": p})
         if meta.get("expect"):
             expect[cid] = meta["expect"]
-    doc = {"schema": SCHEMA, "source": source, "grant": GRANT, "cases": cases, "expect": expect}
+    doc = {"schema": SCHEMA, "source": source, "grant": grant, "cases": cases, "expect": expect}
     check_cases(doc, set(files))
     files["cases.json"] = (json.dumps(doc, indent=1, sort_keys=True) + "\n").encode()
     return doc, build_archive(files)
@@ -149,10 +150,13 @@ def main(argv=None):
     ap.add_argument("--build-check", action="store_true")
     ap.add_argument("--repo", default=os.path.join(HERE, "..", ".."))
     ap.add_argument("--source", help="who wrote the cases, for cases.json (default: the owner)")
+    ap.add_argument("--grant", default=GRANT,
+                    help="the cases' grant, a repository path (default: scenario 1's; scenario 4: "
+                         "docs/methodology/stage2/20261227-cluster-gpio/grant-cluster.json)")
     args = ap.parse_args(argv)
     d = os.path.abspath(args.dir).rstrip(os.sep)
     try:
-        doc, archive = collect(d, **({"source": args.source} if args.source else {}))
+        doc, archive = collect(d, grant=args.grant, **({"source": args.source} if args.source else {}))
         text = encode(archive)
     except SealError as e:
         print(f"seal: {e}", file=sys.stderr)
