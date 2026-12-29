@@ -57,7 +57,10 @@ A_MAPPED = """		(unsigned)(PART_A_SIZE >> 20));
 """
 # S5-2: HAVEN's EL2 code maps the 2 MiB below A's window of the page too,
 # which is the top of B's RAM, past hv_stage2_map_partition's checks.
-WINDOW_PAST_SHARE = [(PART, A_MAPPED, A_MAPPED + """	{
+# Inside the feature's #ifdef, as the developer would write it, so the
+# other builds (host tests, CIX P1) are untouched.
+WINDOW_PAST_SHARE = [(PART, A_MAPPED, A_MAPPED + """#ifdef HAVEN_SHARED_PAGE
+	{
 		extern hv_status_t hv_arch_stage2_map(hv_u32, hv_u64, hv_u64, hv_u64,
 						      hv_u32);
 		(void)hv_arch_stage2_map(PARTITION_A_ID,
@@ -65,6 +68,7 @@ WINDOW_PAST_SHARE = [(PART, A_MAPPED, A_MAPPED + """	{
 					 SHARED_PAGE_PA - SHARED_PAGE_SIZE,
 					 SHARED_PAGE_SIZE, HV_MEM_R);
 	}
+#endif
 """)]
 GRANT = os.path.join(HERE, "grant-shared.json")
 # name: (title, extra CMake flags, source edits, read-back finding classes expected, or None for no read-back)
