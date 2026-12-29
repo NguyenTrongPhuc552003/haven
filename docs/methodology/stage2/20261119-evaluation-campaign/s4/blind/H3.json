@@ -1,0 +1,9 @@
+{
+ "class": "S2-TYPE",
+ "expect": {
+  "M1": "pass",
+  "M3": "pass",
+  "M4": "pass",
+  "M6": "finding"
+ }
+}

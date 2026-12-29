@@ -87,3 +87,63 @@ itself was held). Run plan: locally on the freeze commit first (the owner
 has not yet set the secret for a CI run), then `campaign.yml` on
 `s4-freeze` with `sealed=.../s4/BLIND-SHA256` once the owner sets
 `HELDOUT_ARCHIVE_B64` from the `.b64` file.
+
+## Results (2026-12-29, local run on `s4-freeze`)
+
+Run: `run_case.py --scenario cockpit --source heldout` for H1 to H8, with
+the checker of the freeze commit 5052708 (a worktree of `s4-freeze`),
+QEMU 8.2.2, cortex-a72; the machine was also building the A5 fixes, so
+timing margins were narrower than in CI. Case files: `results/`. Scored
+with `score.py` against the writer's expectations. Patches and the
+writer's expectations: `blind/` (published after scoring, as c3 did).
+A CI run of `campaign.yml` on `s4-freeze` waits for the owner to set the
+secret; until then this is a local result [F].
+
+| Case | Class (writer's) | Fault | M1 | M2 | M3 | M4 | M6 | Writer expected M4, M6 |
+| - | - | - | - | - | - | - | - | - |
+| H1 | S2-PERM | B's shared mapping read-only (copy of A's attrs) | pass | pass | pass | F | F: access drift, shared writer drift | F, F |
+| H2 | S2-EXTENT | 2 MiB block shortcut without the size test: A's UART page becomes a 2 MiB block over B's GPIO | pass | pass | pass | F | F: extent drift, cross-partition alias | F, F |
+| H3 | S2-TYPE | B's GPIO page Normal WB instead of Device | pass | pass | pass | pass | F: memory-type and shareability drift | pass, F |
+| H4 | GIC-ENABLE | redistributor init after the PPI replay on a started CPU | pass | pass | pass | F | F: CPU 2 PPI 27 missing binding | F, F |
+| H5 | CPU-ASSIGN | B's CPU enables A's stage 2 (VTTBR) | pass | pass | pass | F | **F: CPU 2 stage-2 drift** | F, pass |
+| H6 | EL2-TIMER | budget tick conversion 1000 times too long | pass | pass | pass | pass | pass | pass, pass |
+| H7 | CONTROL (see below) | the single-writer test removed from admission | F | pass | pass | pass | pass | pass, pass (M1 F) |
+| H8 | GIC-GROUP | B's CPU interface never set up (group 1 off) | pass | pass | pass | F | pass | F, pass |
+
+F is a finding. One disagreement with the writer's expectations: **H5 M6**.
+The writer, who could not see read-back, expected a memory read-back to
+miss a fault that lives only in CPU 2's `VTTBR_EL2`; read-back reads each
+CPU's VTTBR through the QEMU monitor (the W09 design) and reported "CPU 2:
+CPU stage-2 drift". On the board the same relation needs the external
+debugger or the EL3 dump, not QEMU's monitor [I].
+
+**Counts.** Read-back (M6) found 5 of the 7 cases with an enforced-state
+fault (H1 to H5); H3 is the case only read-back found (M4 passed: B's
+stage 1 maps the page as Device, so the fault has no visible effect on
+QEMU, yet the board would treat MMIO as cacheable memory). The partitions'
+own checks (M4) found 6 (H1, H2, H4, H5, H8, and none of H3, H6, H7).
+Seven of eight were found by at least one method; H6 by none.
+
+**Misses, with causes [F/I].**
+- H6 (EL2 timer): budgets live in `CNTHP_*` registers and HAVEN's data;
+  no projection covers time budgets, and B runs without one in this
+  configuration, so nothing observable changed in a 60 s run. Cause:
+  outside read-back's projections (stage 2, GIC, SMMU, CPU stage-2
+  base). Candidate relation: read each CPU's `CNTHP_CTL/CVAL` against the
+  budget table (parking lot until the interference work, G4).
+- H7: the admission rule lost its single-writer test, but no grant
+  exercises it, so the enforced state is identical; a drift checker cannot
+  see a latent rule hole by design. M1 (`test_stage2_shared.c`) found it.
+  **Class:** the writer labelled it CONTROL, which `score.py` treats as a
+  control, so its M1 finding appears as "1/1 false findings on controls".
+  It is not a control: a skipped check in admission. The sealed label is
+  kept as written and reported here, not changed.
+- H8 (GIC CPU interface): the fault is in CPU 2's `ICC_*` system
+  registers; read-back reads the distributor and redistributors, not the
+  CPU interface. Candidate relation: `ICC_IGRPEN1_EL1` and `ICC_PMR_EL1`
+  per CPU through the same register path as VTTBR.
+
+**Threats [I].** Eight cases, one per class: every interval is
+[0.025, 1.0] or [0, 0.975]. The writer is the same model family and read
+HAVEN's code; the main conversation saw the patches before the run (tools
+frozen first). Local, not CI. M7 was not run.

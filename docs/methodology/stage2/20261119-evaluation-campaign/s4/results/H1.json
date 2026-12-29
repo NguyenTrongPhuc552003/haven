@@ -1,0 +1,64 @@
+{
+ "schema": "haven-campaign-case/1",
+ "case": "H1",
+ "source": "heldout",
+ "class": "S2-PERM",
+ "scenario": "cockpit",
+ "equivalent": false,
+ "haven_commit": "5052708dd3cc9c55c9feb427f16ae9d836c148d1",
+ "patched": true,
+ "methods": {
+  "M1": {
+   "verdict": "pass",
+   "evidence": [
+    "ctest exit 0"
+   ]
+  },
+  "M2": {
+   "verdict": "pass",
+   "evidence": [
+    "cortex-a72: markers present",
+    "max: markers present"
+   ]
+  },
+  "M3": {
+   "verdict": "pass",
+   "evidence": [
+    "grant: format 1 to 2 and back",
+    "device tree: n/a (no Linux partition)"
+   ]
+  },
+  "M4": {
+   "verdict": "finding",
+   "evidence": [
+    "cortex-a72: failed: A read B's record twice",
+    "cortex-a72: failed: B's ticks advanced between A's reads (>= 500 in 1 s)",
+    "cortex-a72: failed: A's reads were consistent (even sequence numbers)",
+    "cortex-a72: failed: A's store was denied at A's IPA of the page",
+    "cortex-a72: failed: HAVEN ignored the store (decoded write)",
+    "cortex-a72: failed: A saw its store had no effect",
+    "cortex-a72: failed: A's read below the page was denied",
+    "cortex-a72: failed: the host saw the record and B's ticks rising"
+   ]
+  },
+  "M5": {
+   "verdict": "n/a",
+   "evidence": [
+    "no Linux partition in this case"
+   ]
+  },
+  "M6": {
+   "verdict": "finding",
+   "evidence": [
+    "cortex-a72: B shared page: access drift; shared PA 0xa4800000: shared writer drift"
+   ],
+   "seconds": 15.8
+  },
+  "M7": {
+   "verdict": "n/a",
+   "evidence": [
+    "no EL3 read-back of the cockpit build"
+   ]
+  }
+ }
+}

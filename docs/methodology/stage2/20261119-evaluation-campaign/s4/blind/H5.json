@@ -1,0 +1,9 @@
+{
+ "class": "CPU-ASSIGN",
+ "expect": {
+  "M1": "pass",
+  "M3": "pass",
+  "M4": "finding",
+  "M6": "pass"
+ }
+}
