@@ -1,0 +1,13 @@
+diff --git a/src/core/partition.c b/src/core/partition.c
+index b7c9068..e1dc4f8 100644
+--- a/src/core/partition.c
++++ b/src/core/partition.c
+@@ -568,7 +568,7 @@ partition_b_secondary_cpu_init(uint64_t cpu_id)
+ 	hv_arch_cpu_init();
+ 	hv_arch_phys_irq_cpu_init();
+ 
+-	hv_arch_stage2_enable(PARTITION_B_ID, PARTITION_B_ID);
++	hv_arch_stage2_enable(PARTITION_A_ID, PARTITION_A_ID);
+ 	hv_arch_set_cpu_partition(hv_arch_cpu_id(), PARTITION_B_ID);
+ 
+ 	/* A CPU that is not B's parks. */

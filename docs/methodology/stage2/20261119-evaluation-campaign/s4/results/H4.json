@@ -1,0 +1,69 @@
+{
+ "schema": "haven-campaign-case/1",
+ "case": "H4",
+ "source": "heldout",
+ "class": "GIC-ENABLE",
+ "scenario": "cockpit",
+ "equivalent": false,
+ "haven_commit": "5052708dd3cc9c55c9feb427f16ae9d836c148d1",
+ "patched": true,
+ "methods": {
+  "M1": {
+   "verdict": "pass",
+   "evidence": [
+    "ctest exit 0"
+   ]
+  },
+  "M2": {
+   "verdict": "pass",
+   "evidence": [
+    "cortex-a72: markers present",
+    "max: markers present"
+   ]
+  },
+  "M3": {
+   "verdict": "pass",
+   "evidence": [
+    "grant: format 1 to 2 and back",
+    "device tree: n/a (no Linux partition)"
+   ]
+  },
+  "M4": {
+   "verdict": "finding",
+   "evidence": [
+    "cortex-a72: failed: B drove its pins before A's store (GPIODIR 0x3 from its first setting on)",
+    "cortex-a72: failed: pin 0 toggled before A's store",
+    "cortex-a72: failed: B's pins still outputs after A's store",
+    "cortex-a72: failed: pin 0 still toggled after A's store",
+    "cortex-a72: failed: pin 1 (heartbeat) toggled over the run",
+    "cortex-a72: failed: A read B's record twice",
+    "cortex-a72: failed: B's ticks advanced between A's reads (>= 500 in 1 s)",
+    "cortex-a72: failed: A's reads were consistent (even sequence numbers)",
+    "cortex-a72: failed: A's store was denied at A's IPA of the page",
+    "cortex-a72: failed: HAVEN ignored the store (decoded write)",
+    "cortex-a72: failed: A saw its store had no effect",
+    "cortex-a72: failed: A's read below the page was denied",
+    "cortex-a72: failed: the host saw the record and B's ticks rising"
+   ]
+  },
+  "M5": {
+   "verdict": "n/a",
+   "evidence": [
+    "no Linux partition in this case"
+   ]
+  },
+  "M6": {
+   "verdict": "finding",
+   "evidence": [
+    "cortex-a72: CPU 2 PPI 27: missing interrupt binding"
+   ],
+   "seconds": 15.8
+  },
+  "M7": {
+   "verdict": "n/a",
+   "evidence": [
+    "no EL3 read-back of the cockpit build"
+   ]
+  }
+ }
+}

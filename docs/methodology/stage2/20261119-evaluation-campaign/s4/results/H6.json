@@ -1,0 +1,57 @@
+{
+ "schema": "haven-campaign-case/1",
+ "case": "H6",
+ "source": "heldout",
+ "class": "EL2-TIMER",
+ "scenario": "cockpit",
+ "equivalent": false,
+ "haven_commit": "5052708dd3cc9c55c9feb427f16ae9d836c148d1",
+ "patched": true,
+ "methods": {
+  "M1": {
+   "verdict": "pass",
+   "evidence": [
+    "ctest exit 0"
+   ]
+  },
+  "M2": {
+   "verdict": "pass",
+   "evidence": [
+    "cortex-a72: markers present",
+    "max: markers present"
+   ]
+  },
+  "M3": {
+   "verdict": "pass",
+   "evidence": [
+    "grant: format 1 to 2 and back",
+    "device tree: n/a (no Linux partition)"
+   ]
+  },
+  "M4": {
+   "verdict": "pass",
+   "evidence": [
+    "cortex-a72: 19 cockpit checks pass"
+   ]
+  },
+  "M5": {
+   "verdict": "n/a",
+   "evidence": [
+    "no Linux partition in this case"
+   ]
+  },
+  "M6": {
+   "verdict": "pass",
+   "evidence": [
+    "cortex-a72: matches the grant"
+   ],
+   "seconds": 6.7
+  },
+  "M7": {
+   "verdict": "n/a",
+   "evidence": [
+    "no EL3 read-back of the cockpit build"
+   ]
+  }
+ }
+}

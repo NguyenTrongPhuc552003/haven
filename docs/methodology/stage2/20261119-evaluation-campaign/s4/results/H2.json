@@ -1,0 +1,59 @@
+{
+ "schema": "haven-campaign-case/1",
+ "case": "H2",
+ "source": "heldout",
+ "class": "S2-EXTENT",
+ "scenario": "cockpit",
+ "equivalent": false,
+ "haven_commit": "5052708dd3cc9c55c9feb427f16ae9d836c148d1",
+ "patched": true,
+ "methods": {
+  "M1": {
+   "verdict": "pass",
+   "evidence": [
+    "ctest exit 0"
+   ]
+  },
+  "M2": {
+   "verdict": "pass",
+   "evidence": [
+    "cortex-a72: markers present",
+    "max: markers present"
+   ]
+  },
+  "M3": {
+   "verdict": "pass",
+   "evidence": [
+    "grant: format 1 to 2 and back",
+    "device tree: n/a (no Linux partition)"
+   ]
+  },
+  "M4": {
+   "verdict": "finding",
+   "evidence": [
+    "cortex-a72: failed: HAVEN denied A's store at the GPIO",
+    "cortex-a72: failed: B's pins still outputs after A's store",
+    "cortex-a72: failed: pin 0 still toggled after A's store"
+   ]
+  },
+  "M5": {
+   "verdict": "n/a",
+   "evidence": [
+    "no Linux partition in this case"
+   ]
+  },
+  "M6": {
+   "verdict": "finding",
+   "evidence": [
+    "cortex-a72: A UART: extent drift; *: cross-partition alias"
+   ],
+   "seconds": 6.1
+  },
+  "M7": {
+   "verdict": "n/a",
+   "evidence": [
+    "no EL3 read-back of the cockpit build"
+   ]
+  }
+ }
+}

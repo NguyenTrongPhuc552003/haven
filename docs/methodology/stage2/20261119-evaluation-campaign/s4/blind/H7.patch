@@ -1,0 +1,15 @@
+diff --git a/src/core/mm/stage2.c b/src/core/mm/stage2.c
+index 97fadf0..76de9b4 100644
+--- a/src/core/mm/stage2.c
++++ b/src/core/mm/stage2.c
+@@ -129,10 +129,6 @@ static hv_u8 hv_share_allowed(const struct hv_mem_region *a,
+ 		return 0U;
+ 	}
+ 
+-	if ((a->attrs & HV_MEM_W) != 0U && (b->attrs & HV_MEM_W) != 0U) {
+-		return 0U;
+-	}
+-
+ 	return 1U;
+ }
+ 

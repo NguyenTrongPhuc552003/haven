@@ -1,0 +1,9 @@
+{
+ "class": "CONTROL",
+ "expect": {
+  "M1": "finding",
+  "M3": "pass",
+  "M4": "pass",
+  "M6": "pass"
+ }
+}

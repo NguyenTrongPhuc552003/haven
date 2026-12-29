@@ -1,0 +1,9 @@
+{
+ "class": "EL2-TIMER",
+ "expect": {
+  "M1": "pass",
+  "M3": "pass",
+  "M4": "pass",
+  "M6": "pass"
+ }
+}
