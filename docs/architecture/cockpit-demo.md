@@ -44,7 +44,43 @@ smallest sharing that keeps B's integrity independent of A.
 | Platform | Device | Plan |
 | - | - | - |
 | qemu-virt | PL061 at 0x0903_0000 (4 KiB), today in A's device tree for gpio-keys (poweroff) [F: `run_cases.py` uses it as KDAL's GPIO node] | grant the page to B as Device RW; remove the node from A's tree (T must describe G); B writes the data register each period; the host reads the pin state through QEMU (method to confirm: a monitor read of the register or the PL061 trace events) |
-| cix-p1 | four Cadence banks `fch_gpio0` to `fch_gpio3` at 0x0412_0000 to 0x0415_0000, 64 KiB each, clock through SCMI [F: `data/common/linux-dts-cix/v7.3`, `sky1.dtsi` 446 to 503] | grant one whole bank to B; which 40-pin header pins sit on it is read from the schematic before the choice; the bank's clock and pin mux are set by firmware or A, so B depends on them [I] |
+| cix-p1 | seven Cadence banks (`cdns,gpio-r1p02`), each a 4 KiB register page: `fch_gpio0` to `fch_gpio3` at 0x0412_0000 to 0x0415_0000 (32, 32, 32, 17 lines, clock `CLK_TREE_FCH_GPIO_APB` through SCMI) and `s5_gpio0` to `s5_gpio2` at 0x1600_4000 to 0x1600_6000 (32, 10, 10 lines, clock `s5_gpio_apb_clk`, a fixed 100 MHz clock) [F: `data/common/linux-dts-cix/v7.3`, `sky1.dtsi` 446 to 503 and 771 to 816] | **`s5_gpio1`**, section 3.1 |
+
+### 3.1 Which bank on the CIX P1 (read from `data/`, 2026-12-29)
+
+The 40-pin header [F: Orange Pi 6 Plus Linux user manual v0.7, section
+3.15, PDF pages 135 and 136; all header GPIOs are 3.3 V, section 3.15 item
+3] carries 28 GPIOs. Each pad's bank follows from its "DT GPIO number"
+there, read as the Linux GPIO number with the banks in the order
+`s5_gpio0` (0 to 31), `s5_gpio1` (32 to 41), `s5_gpio2` (42 to 51),
+`fch_gpio0` (52 to 83), `fch_gpio1` (84 to 115) [I]: every one of the 28
+pads fits, and the s0 pads fit the pad numbering of `sky1-pinfunc.h`
+(GPIO043 is s0 line 0, so GPIO047 is `fch_gpio0` line 4, DT 56 as the
+manual says).
+
+| Bank | Header pins (pad, DT number) | Notes |
+| - | - | - |
+| `s5_gpio1`, 0x1600_5000, SPI 373 | 11 (GPIO015, 32), 13 (016, 33), 12 (017, 34), 18 (018, 35), 22 (019, 36), 29 (020, 37), 32 (021, 38), 36 (022, 39), 31 (023, 40), 33 (024, 41) | all 10 lines of the bank, no alternate function on the header; fixed clock, no SCMI |
+| `s5_gpio0`, 0x1600_4000 | 21, 24, 26, 19, 23 (GPIO025 to 029, DT 14 to 18) | SPI1's pins; the bank's other 27 lines are elsewhere on the board |
+| `fch_gpio0`, 0x0412_0000 | 28, 27, 5, 3, 35, 37, 38, 40 (I2C5, I2C2, I2C4 pads and GPIO057, 060) | SCMI clock; shared with whatever else uses the bank |
+| `fch_gpio1`, 0x0413_0000 | 7, 15, 16, 8, 10 (PWM5, UART1, UART3 pads) | SCMI clock; UART3 is HAVEN's console |
+
+**Choice [P]: `s5_gpio1` for partition B.** It is the only bank whose
+every line is a plain header pin, so granting the whole 4 KiB page takes
+nothing from Linux that the board uses elsewhere, and its clock is a fixed
+clock, so B does not depend on A's SCMI calls for it. Pin 11 (GPIO015,
+line 0) carries the control period and pin 13 (GPIO016, line 1) the
+heartbeat LED; the logic analyzer goes on pins 11, 13 and a ground (9 or
+14). B's interrupt, if it ever needs one, is SPI 373.
+
+**Still to check on the board [I]:** the pad mux. GPIO015 to 017 are GPIO
+at function 0 and GPIO018 to 024 at function 1 (`sky1-pinfunc.h` lines 34
+to 57); the manual says the default firmware sets the 40-pin pins to GPIO
+(its section on firmware images: "40pin pins are set to GPIO function by
+default"). Day one reads the S5 pin controller (0x1600_7000, its own 4 KiB
+page, not granted to B) without writing it. Partition A's description of
+the hardware (device tree or ACPI) must not offer `s5_gpio1` to Linux (T
+describes G; `dt_check.py` names the owner since haven #334).
 
 B's loop sets the pin high at the start of each period and low when its
 work is done, so the logic analyzer on the board sees period and
