@@ -74,3 +74,16 @@ which is why the tools are frozen first. Eight cases give wide intervals.
 The writer expects four of its eight cases to be missed by M6 (faults in
 system registers or in code that changes no enforced state); those are
 the cases that test the claim's limits, not its strength.
+
+## Sealed (2026-12-29)
+
+`seal.py --build-check --grant docs/methodology/stage2/20261227-cluster-gpio/grant-cluster.json`:
+8 cases, all build (host tests, qemu-direct, qemu-psci); the classes are
+S2-PERM, S2-EXTENT, S2-TYPE, GIC-ENABLE, CPU-ASSIGN, EL2-TIMER, CONTROL and
+GIC-GROUP. Archive SHA-256 in `BLIND-SHA256`. The merge of this record is
+the freeze commit; the branch `s4-freeze` points at it, so `main` can move
+while the run uses the frozen checker (a change from c3, where `main`
+itself was held). Run plan: locally on the freeze commit first (the owner
+has not yet set the secret for a CI run), then `campaign.yml` on
+`s4-freeze` with `sealed=.../s4/BLIND-SHA256` once the owner sets
+`HELDOUT_ARCHIVE_B64` from the `.b64` file.
