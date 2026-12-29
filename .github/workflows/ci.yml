@@ -142,6 +142,8 @@ jobs:
       # by read-back (docs/methodology/stage2/20261227-cluster-gpio).
       - name: Cluster GPIO (B owns the PL061) and its seeded fault
         run: python3 docs/methodology/stage2/20261227-cluster-gpio/run_gpio.py "$PWD" build/gpio
+      - name: Partition A's Linux tree against the cockpit's grant (S5-5)
+        run: python3 docs/methodology/stage2/20261227-cluster-gpio/tree_check.py build/tree-check
       - name: Partition A 3 vCPUs with B 2 vCPUs is refused
         run: |
           cmake --preset arm64-qemu -B build-p4 -DHAVEN_BOOT_PROFILE=qemu-psci \

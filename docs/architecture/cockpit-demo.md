@@ -75,7 +75,7 @@ held-out variants sealed by hash before scoring, as the charter requires.
 | W2b | shared region on qemu-virt; B writes, A reads (bare-metal A first, then Linux) | `docs/methodology/stage2/20261227-shared-page/` (done 2026-12-27 with bare-metal A: A reads live records, its store is denied and ignored; two writers refused at boot) |
 | W2c | read-back's single-writer relation | `tools/readback/test_shared_alias.py` and cases P2, P3 of `20261227-shared-page` (done 2026-12-27: both seeded faults pass admission and are found by read-back) |
 | W3 | PL061 to B; A's tree without it | `docs/methodology/stage2/20261227-cluster-gpio/` (done 2026-12-27 with bare-metal A: B drives the pins, A's store is denied; seeded S5-3, the GPIO mapped into A below admission, kills B's outputs and is found only by read-back). A's Linux tree: with W6 |
-| W4 | S5-1 to S5-5 in the campaign | campaign scores |
+| W4 | S5-1 to S5-5 in the campaign | seeded runs done 2026-12-29: S5-1 (P2, P3), S5-2 (P4), S5-3 (G1) found only by read-back; S5-5 found by `dt_check.py` before boot, now naming the owner (`tree_check.py`); S5-4 has no QEMU case (B uses no GPIO interrupt). Campaign entry with held-out variants: next |
 
 Each step is one pull request, CI first; the cix-p1 platform files change
 only after `data/` is read for the region and the bank (standing rule).
